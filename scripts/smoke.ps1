@@ -28,7 +28,8 @@
 
 .PARAMETER Image
   With -Discuss: attach scripts/smoke-image.png (it reads "PURPLE OTTER 7342") and ask what it says. Passes only
-  when every participant's final solution contains 7342, i.e. both kinds really saw the image.
+  when every participant's round-1 solution (written before seeing the others') contains 7342, i.e. both kinds
+  really saw the image.
 
 .PARAMETER ClaudeCommand
   Path to the claude executable for the opus reviewer, when `claude` isn't on PATH.
@@ -134,8 +135,11 @@ if ($Discuss) {
     $solutionFiles = @($out | Where-Object { $_ -match "^- \S+: round \d+: ``([^``]+)``" } | ForEach-Object { [regex]::Match($_, "``([^``]+)``").Groups[1].Value })
     $solutions = $solutionFiles.Count
     if ($Image) {
-        foreach ($f in $solutionFiles) {
-            $saw = (Get-Content -Raw $f) -match "7342"
+        foreach ($latest in $solutionFiles) {
+            # Round 1 is answered independently; from round 2 on, a participant could copy the code from another's answer.
+            $sh = Split-Path -Leaf (Split-Path -Parent $latest)
+            $f = Join-Path (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $latest))) "round-1/$sh/solution.md"
+            $saw = (Test-Path $f) -and ((Get-Content -Raw $f) -match "7342")
             Write-Host "$(Split-Path -Leaf (Split-Path -Parent $f)): $(if ($saw) { 'saw the image (7342)' } else { 'did NOT see the image' })" -ForegroundColor $(if ($saw) { 'Green' } else { 'Red' })
             if (-not $saw) { $solutions = 0 }
         }

@@ -26,9 +26,18 @@ public static class Attachments
         var images = new List<Image>();
         foreach (var raw in paths)
         {
-            var path = Path.GetFullPath(raw);
-            if (!File.Exists(path)) throw new IOException($"--image {path} does not exist.");
-            var data = File.ReadAllBytes(path);
+            string path;
+            byte[] data;
+            try
+            {
+                path = Path.GetFullPath(raw);
+                if (!File.Exists(path)) throw new IOException($"--image {path} does not exist.");
+                data = File.ReadAllBytes(path);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                throw new IOException($"--image '{raw}' can't be read: {ex.Message}", ex);
+            }
             var ext = Extension(data) ?? throw new IOException($"--image {path} isn't a PNG, JPEG, GIF or WebP image (judged by its content). Convert it to PNG first.");
             var stem = Unsafe.Replace(Path.GetFileNameWithoutExtension(path), "_").Trim('.');
             if (stem.Length > 60) stem = stem[..60];
