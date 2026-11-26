@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Text;
 using Bobar.Core;
 using Bobar.Core.IO;
 using Bobar.Core.Model;
 using Bobar.Core.Runs;
 using Bobar.Core.State;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -71,6 +73,10 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
     [ObservableProperty] public partial bool OutcomeIsGood { get; set; }
     [ObservableProperty] public partial bool OutcomeIsError { get; set; }
     [ObservableProperty] public partial string Question { get; set; } = "";
+    /// <summary>The images attached to the question; click one to open it in the OS viewer.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasImages))]
+    public partial IReadOnlyList<AttachedImage> Images { get; set; } = [];
+    public bool HasImages => Images.Count > 0;
 
     [ObservableProperty] public partial string Caption { get; set; } = "";
     /// <summary>The table's minimum width, so many participants scroll the table sideways instead of squeezing it.</summary>
@@ -130,6 +136,8 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
         if (s.Events.Count == _eventCount && (Questions is not null || s.Phase != RunPhase.AwaitingAnswers)) return;
         _eventCount = s.Events.Count;
         if (Question.Length == 0) Question = RunFiles.ReadShared(run.Prompt)?.Trim() ?? "";
+        if (Images.Count == 0 && s.Started is { Images.Count: > 0 } st)
+            Images = st.Images.Select(n => AttachedImage.Load(run.Attachment(n))).OfType<AttachedImage>().ToList();
         var questions = s.Questions is null ? null : RunFiles.ReadJson(run.Questions, BobarJson.Compact.QuestionsFile);
         var answersWritten = File.Exists(run.Answers);
         if (s.Phase == RunPhase.AwaitingAnswers && questions is not null && !answersWritten) Questions ??= new QuestionsViewModel(run, questions, redactor, afterSubmit);
@@ -366,3 +374,29 @@ public sealed partial class QuestionOptionViewModel(string group, QuestionOption
 
 /// <summary>A message a discusser sent: the recipient (plain) and the Markdown text.</summary>
 public sealed record MessageItem(string Recipient, string Text);
+
+/// <summary>An attached image's thumbnail; Open shows the full image in the OS viewer.</summary>
+public sealed partial class AttachedImage(string path, Bitmap thumbnail)
+{
+    public string Path { get; } = path;
+    public string Name => System.IO.Path.GetFileName(Path);
+    public Bitmap Thumbnail { get; } = thumbnail;
+
+    /// <summary>Null when the file is gone or can't be decoded.</summary>
+    public static AttachedImage? Load(string path)
+    {
+        try
+        {
+            using var f = File.OpenRead(path);
+            return new AttachedImage(path, Bitmap.DecodeToWidth(f, 320));
+        }
+        catch (Exception) { return null; }
+    }
+
+    [RelayCommand]
+    private void Open()
+    {
+        try { Process.Start(new ProcessStartInfo(Path) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+}

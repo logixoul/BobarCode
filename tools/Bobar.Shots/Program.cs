@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Headless;
@@ -74,6 +75,9 @@ public static class Program
             if (expand)
             {
                 Expand(vm);
+                Settle();
+                // View-only expanders (e.g. a discussion's question) have no view-model flag.
+                foreach (var x in window.GetVisualDescendants().OfType<Avalonia.Controls.Expander>()) x.IsExpanded = true;
                 Settle();
             }
             foreach (var z in zooms)

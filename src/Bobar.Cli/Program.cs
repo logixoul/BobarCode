@@ -70,12 +70,14 @@ public static class Program
         var slugOpt = new Option<string>("--slug") { Description = "Short topic name for the run id: a-z, 0-9 and '-', at most 40 characters", Required = true };
         var dirOpt = new Option<string?>("--dir") { Description = "The folder the question is about (the participants' read-only cwd). Omit when there is none." };
         var roundsOpt = new Option<int>("--rounds") { Description = $"Number of rounds ({ReviewEngine.MinDiscussRounds}-{ReviewEngine.MaxDiscussRounds})", DefaultValueFactory = _ => ReviewEngine.DefaultDiscussRounds };
-        var discussStart = new Command("start", "Run a whole discussion: each model answers, then all revise over the rounds") { modelsOpt, questionOpt, slugOpt, dirOpt, roundsOpt };
+        var imageOpt = new Option<string[]>("--image") { Description = "An image attached to the question (PNG, JPEG, GIF or WebP), e.g. a screenshot. Repeat for several." };
+        var discussStart = new Command("start", "Run a whole discussion: each model answers, then all revise over the rounds") { modelsOpt, questionOpt, slugOpt, dirOpt, roundsOpt, imageOpt };
         discussStart.SetAction(async (pr, ct) =>
         {
             if (await TryReadInput(stdout, pr.GetValue(questionOpt)!) is not { } question) return 1;
             var models = pr.GetValue(modelsOpt)!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            return Print(stdout, await engine.DiscussStartAsync(models, question, pr.GetValue(slugOpt)!, pr.GetValue(dirOpt), pr.GetValue(roundsOpt), ct));
+            return Print(stdout, await engine.DiscussStartAsync(models, question, pr.GetValue(slugOpt)!, pr.GetValue(dirOpt), pr.GetValue(roundsOpt), ct,
+                pr.GetValue(imageOpt) ?? []));
         });
         var discussRunArg = new Argument<string>("run") { Description = "Run id (or a unique part of it)" };
         var questionsOpt = new Option<string>("--questions") { Description = "File with the questions JSON, or - for stdin", Required = true };

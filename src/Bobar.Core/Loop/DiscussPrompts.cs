@@ -11,7 +11,11 @@ public static class DiscussPrompts
     /// <summary>A message from the previous round; <paramref name="Delivered"/> is false when its recipient isn't (or is no longer) in the discussion.</summary>
     public sealed record Message(string From, string To, string Text, bool Delivered);
 
-    public sealed record Setup(string Me, IReadOnlyList<string> Participants, int Rounds, string Question, string? Dir, bool Structured);
+    /// <param name="Images">Absolute paths of the images attached to the question.</param>
+    public sealed record Setup(string Me, IReadOnlyList<string> Participants, int Rounds, string Question, string? Dir, bool Structured, IReadOnlyList<string>? Images = null)
+    {
+        public IReadOnlyList<string> Images { get; init; } = Images ?? [];
+    }
 
     public static string Round1(Setup s)
     {
@@ -23,7 +27,7 @@ public static class DiscussPrompts
 
             """);
         AppendOutput(sb, s.Structured, messages: false);
-        AppendQuestion(sb, s.Question);
+        AppendQuestion(sb, s);
         return sb.ToString();
     }
 
@@ -40,7 +44,7 @@ public static class DiscussPrompts
     {
         var sb = new StringBuilder();
         AppendIntro(sb, s);
-        AppendQuestion(sb, s.Question);
+        AppendQuestion(sb, s);
         sb.Append("\n## Your own latest solution\n\n");
         sb.Append(mine is null ? "(none: you have not written one yet)\n\n" : $"From round {mine.Round}:\n\n{mine.Text.Trim()}\n\n");
         AppendRound(sb, s, round, others, messages);
@@ -61,13 +65,23 @@ public static class DiscussPrompts
         sb.Append($"The discussion has {s.Rounds} rounds: in round 1 each of you answers independently; from round 2 on, each of you sees everyone's latest solutions{(s.Rounds > 2 ? " and the messages participants sent each other" : "")}, and revises their own. ");
         sb.Append("At the end, the user's assistant reads the final solutions and writes a report for the user.\n\n");
         sb.Append(s.Dir is null
-            ? "The question isn't about a particular folder, so you have no file tools.\n\n"
+            ? s.Images.Count > 0
+                ? "The question isn't about a particular folder: your read-only file tools are there to view the attached images.\n\n"
+                : "The question isn't about a particular folder, so you have no file tools.\n\n"
             : $"Your current directory, {s.Dir}, is the project the question is about. If it has a `CLAUDE.md` or `AGENTS.md`, read it: it states the project's rules. You may read any file in it; your file tools are read-only.\n\n");
         sb.Append("You also have web tools (fetching a page, and searching the web where available). Use them for facts, prices, documentation or anything that may have changed recently.\n\n");
     }
 
-    private static void AppendQuestion(StringBuilder sb, string question)
-        => sb.Append("## The question\n\n").Append(question.Trim()).Append('\n');
+    private static void AppendQuestion(StringBuilder sb, Setup s)
+    {
+        sb.Append("## The question\n\n").Append(s.Question.Trim()).Append('\n');
+        if (s.Images.Count == 0) return;
+        var one = s.Images.Count == 1;
+        sb.Append(one ? "\n## Attached image\n\n" : $"\n## Attached images ({s.Images.Count})\n\n");
+        sb.Append($"The user attached {(one ? "this image" : "these images")} to the question. Before you answer, look at {(one ? "it" : "each one")} with your read tool:\n\n");
+        foreach (var img in s.Images) sb.Append($"- `{img}`\n");
+        sb.Append("\nIf your read tool says you can't see images, say so in your solution and answer from the question's text.\n");
+    }
 
     private static void AppendRound(StringBuilder sb, Setup s, int round, IReadOnlyList<Solution> others, IReadOnlyList<Message> messages)
     {

@@ -50,6 +50,8 @@ public sealed record RunStarted : RunEvent
     public string? Project { get; init; }
     /// <summary>A discussion only: its participants, in --models order. (Reviewer is then their shorthands joined with commas.)</summary>
     public List<Discusser> Discussers { get; init; } = [];
+    /// <summary>A discussion only: the images attached to the question, as file names in the run's attachments dir.</summary>
+    public List<string> Images { get; init; } = [];
 }
 
 public sealed record Discusser

@@ -26,6 +26,10 @@
   Run a short real discussion instead (2 rounds, no folder): -Reviewer and opus (as haiku unless -RealOpus),
   on a small question. Passes when it ends `discussed` with a solution from both.
 
+.PARAMETER Image
+  With -Discuss: attach scripts/smoke-image.png (it reads "PURPLE OTTER 7342") and ask what it says. Passes only
+  when every participant's final solution contains 7342, i.e. both kinds really saw the image.
+
 .PARAMETER ClaudeCommand
   Path to the claude executable for the opus reviewer, when `claude` isn't on PATH.
 
@@ -34,6 +38,7 @@
   .\scripts\smoke.ps1 -Web            # ds-old, using web_search and web_fetch
   .\scripts\smoke.ps1 -Reviewer opus -Web
   .\scripts\smoke.ps1 -Reviewer terra-old -ServiceTier flex
+  .\scripts\smoke.ps1 -Discuss -Image  # ds-old and opus (as haiku) read an attached image
   .\scripts\smoke.ps1 -Explore
   .\scripts\smoke.ps1 -RepoDir D:\BobarCode -Desc "Streaming findings prototype"
   .\scripts\smoke.ps1 -Reviewer opus  # Claude, as haiku
@@ -49,6 +54,7 @@ param(
     [string]$ServiceTier,
     [switch]$Web,
     [switch]$Discuss,
+    [switch]$Image,
     [string]$ClaudeCommand
 )
 $ErrorActionPreference = "Stop"
@@ -115,12 +121,25 @@ $descFile = Join-Path $tmp "desc.md"
 if ($Discuss) {
     $models = if ($Reviewer -eq "opus") { "ds-old,opus" } else { "$Reviewer,opus" }
     Write-Host "Running a real 2-round discussion between $models..."
-    $out = "In one short paragraph: is a 4-day work week a good idea for a 10-person software startup? Keep your answer under 120 words." |
-        & $cli discuss start --models $models --slug smoke --rounds 2 --prompt -
+    if ($Image) {
+        $out = "What word(s) and number are written in the attached image? Answer in one short sentence." |
+            & $cli discuss start --models $models --slug smoke --rounds 2 --image "$PSScriptRoot/smoke-image.png" --prompt -
+    } else {
+        $out = "In one short paragraph: is a 4-day work week a good idea for a 10-person software startup? Keep your answer under 120 words." |
+            & $cli discuss start --models $models --slug smoke --rounds 2 --prompt -
+    }
     $code = $LASTEXITCODE
     $out | Out-Host
     $first = ($out | Select-Object -First 1)
-    $solutions = @($out | Where-Object { $_ -match "^- \S+: round \d+: ``" }).Count
+    $solutionFiles = @($out | Where-Object { $_ -match "^- \S+: round \d+: ``([^``]+)``" } | ForEach-Object { [regex]::Match($_, "``([^``]+)``").Groups[1].Value })
+    $solutions = $solutionFiles.Count
+    if ($Image) {
+        foreach ($f in $solutionFiles) {
+            $saw = (Get-Content -Raw $f) -match "7342"
+            Write-Host "$(Split-Path -Leaf (Split-Path -Parent $f)): $(if ($saw) { 'saw the image (7342)' } else { 'did NOT see the image' })" -ForegroundColor $(if ($saw) { 'Green' } else { 'Red' })
+            if (-not $saw) { $solutions = 0 }
+        }
+    }
     if (-not $Keep) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue } else { Write-Host "Kept $tmp" }
     Remove-Item Env:BOBAR_CONFIG_DIR, Env:BOBAR_DATA_DIR
     if ($code -ne 0 -or $first -notmatch "STATUS: discussed" -or $solutions -lt 2) { Write-Host "SMOKE FAILED" -ForegroundColor Red; exit 1 }

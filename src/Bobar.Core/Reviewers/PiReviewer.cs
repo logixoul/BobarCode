@@ -61,7 +61,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
                   "id": "deepseek-ai/DeepSeek-V4.1-Flash-ultra",
                   "name": "DeepSeek V4.1 Flash Ultra (LithosAI)",
                   "reasoning": true,
-                  "input": ["text"],
+                  "input": ["text", "image"],
                   "contextWindow": 1048576,
                   "maxTokens": 262144,
                   "thinkingLevelMap": { "off": "none", "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": "max" },

@@ -139,6 +139,52 @@ public class DiscussTests
     }
 
     [Fact]
+    public async Task Attached_images_are_copied_into_the_run_and_shown_to_every_participant()
+    {
+        using var env = Env(new()
+        {
+            ["a"] = Steps((1, Turn("A1")), (2, Turn("A2"))),
+            ["b"] = Steps((1, Turn("B1")), (2, Turn("B2"))),
+        });
+        var calls = new List<ReviewerCall>();
+        foreach (var f in env.Fakes.Values) f.OnCall = c => { lock (calls) calls.Add(c); };
+        var png = Path.Combine(env.Root, "my screen shot.png");
+        File.WriteAllBytes(png, [0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 1, 2, 3]);
+        var webp = Path.Combine(env.Root, "second.bin"); // judged by content, not by extension
+        File.WriteAllBytes(webp, [.. "RIFF"u8, 4, 0, 0, 0, .. "WEBP"u8, 9]);
+
+        var r = await env.Engine.DiscussStartAsync(["a", "b"], Question, "speakers", null, 2, CancellationToken.None, [png, webp]);
+        Assert.Equal("discussed", r.Status);
+        var run = env.Run(r);
+        Assert.Equal(["1-my_screen_shot.png", "2-second.webp"], State(env, r).Started!.Images);
+        Assert.Equal(File.ReadAllBytes(png), File.ReadAllBytes(run.Attachment("1-my_screen_shot.png")));
+
+        // No folder, but the read tools are on to view the images; round 1 lists them, the resumed round 2 doesn't repeat them.
+        Assert.All(calls, c => Assert.True(c.FileTools));
+        var a1 = File.ReadAllText(run.Round(1).Discusser("a").Prompt);
+        Assert.Contains("## Attached images (2)", a1);
+        Assert.Contains($"- `{run.Attachment("1-my_screen_shot.png")}`", a1);
+        Assert.Contains($"- `{run.Attachment("2-second.webp")}`", a1);
+        Assert.Contains("your read-only file tools are there to view the attached images", a1);
+        Assert.DoesNotContain("Attached image", File.ReadAllText(run.Round(2).Discusser("a").Prompt));
+    }
+
+    [Fact]
+    public async Task An_attachment_that_is_missing_or_not_a_supported_image_fails_before_any_run()
+    {
+        using var env = Env(new() { ["a"] = null, ["b"] = null });
+        var bmp = Path.Combine(env.Root, "old.bmp");
+        File.WriteAllBytes(bmp, [.. "BM"u8, 0, 0, 0, 0]);
+        foreach (var (path, error) in new[] { (bmp, "isn't a PNG, JPEG, GIF or WebP"), (Path.Combine(env.Root, "nope.png"), "does not exist") })
+        {
+            var r = await env.Engine.DiscussStartAsync(["a", "b"], Question, "speakers", null, 2, CancellationToken.None, [path]);
+            Assert.Equal("error", r.Status);
+            Assert.Contains(error, r.Body);
+        }
+        Assert.Empty(RunReader.ListRuns(env.Paths));
+    }
+
+    [Fact]
     public async Task A_folder_is_the_cwd_with_file_tools()
     {
         using var env = Env(new() { ["a"] = null, ["b"] = null });

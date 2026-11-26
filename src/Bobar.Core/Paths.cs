@@ -78,6 +78,9 @@ public sealed class RunPaths(string runId, string dir, string snapshotsDir)
     public string Prompt => Path.Combine(Dir, "prompt.md");
     /// <summary>The discussers' empty working dir when the discussion has no folder.</summary>
     public string Cwd => Path.Combine(Dir, "cwd");
+    /// <summary>The images attached to the question (RunStarted.Images), as the participants read them.</summary>
+    public string Attachments => Path.Combine(Dir, "attachments");
+    public string Attachment(string name) => Path.Combine(Attachments, name);
     public string Questions => Path.Combine(Dir, "questions.json");
     public string Answers => Path.Combine(Dir, "answers.json");
     public string Report => Path.Combine(Dir, "report.json");

@@ -36,7 +36,9 @@ public sealed partial class ReviewEngine
     // ───────────────────────────── start ─────────────────────────────
 
     /// <param name="dir">The folder the question is about (the discussers' cwd, with read-only file tools), or null for none.</param>
-    public async Task<CommandResult> DiscussStartAsync(IReadOnlyList<string> models, string question, string slug, string? dir, int rounds, CancellationToken ct)
+    /// <param name="images">Images attached to the question (e.g. screenshots): PNG, JPEG, GIF or WebP, copied into the run.</param>
+    public async Task<CommandResult> DiscussStartAsync(IReadOnlyList<string> models, string question, string slug, string? dir, int rounds, CancellationToken ct,
+        IReadOnlyList<string>? images = null)
     {
         AppConfig config;
         try { config = ConfigStore.Load(Paths); }
@@ -64,12 +66,18 @@ public sealed partial class ReviewEngine
         string? project;
         try { project = folder is null ? null : await GitCli.ProjectNameAsync(folder, ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new(Statuses.Cancelled, null, null, "Interrupted before the run was created.", 1); }
+        List<Attachments.Image> attached;
+        try { attached = Attachments.Prepare(images ?? []); }
+        catch (IOException ex) { return Fail(ex.Message); }
 
         var run = NewRun(slug);
         using var lk = RunLock.TryAcquire(run) ?? throw new IOException($"could not lock the new run {run.RunId}");
         var ctx = new Ctx(this, run, config, keys, redactor);
         RunFiles.WriteText(run.Prompt, question.Trim() + "\n", redactor);
         if (folder is null) Directory.CreateDirectory(run.Cwd);
+        if (attached.Count > 0) Directory.CreateDirectory(run.Attachments);
+        // Binary, so not through the redactor: the user chose to share these images.
+        foreach (var img in attached) File.WriteAllBytes(run.Attachment(img.Name), img.Data);
         ctx.Append(new RunStarted
         {
             T = Now,
@@ -80,6 +88,7 @@ public sealed partial class ReviewEngine
             Name = slug,
             Project = project,
             Discussers = discussers,
+            Images = attached.Select(i => i.Name).ToList(),
         });
         using var watch = new CancelWatch(run, ct, o.CancelPollInterval);
         return await Guarded(ctx, 1, () => DiscussRoundsAsync(ctx, watch.Token), watch.Token);
@@ -142,7 +151,8 @@ public sealed partial class ReviewEngine
         var dp = run.Round(k).Discusser(sh);
         Directory.CreateDirectory(dp.Dir);
         var folder = started.Repo.Length == 0 ? null : started.Repo;
-        var setup = new DiscussPrompts.Setup(sh, participants, started.MaxRounds, RunFiles.ReadShared(run.Prompt) ?? "", folder, cfg.Kind == ReviewerKinds.Claude);
+        var images = started.Images.Select(run.Attachment).ToList();
+        var setup = new DiscussPrompts.Setup(sh, participants, started.MaxRounds, RunFiles.ReadShared(run.Prompt) ?? "", folder, cfg.Kind == ReviewerKinds.Claude, images);
         var withMessages = k >= 2 && k < started.MaxRounds;
         var others = participants.Where(p => p != sh && latest.ContainsKey(p))
             .Select(p => new DiscussPrompts.Solution(p, latest[p].Round, latest[p].Turn.Solution, dropped.TryGetValue(p, out var d) ? d : null))
@@ -163,7 +173,8 @@ public sealed partial class ReviewEngine
             RoundDir = dp.Dir,
             RawLog = rawLog.Write,
             ResumeSessionId = resumeId,
-            FileTools = folder is not null,
+            // Without a folder, the read-only file tools are there only to view the attached images.
+            FileTools = folder is not null || images.Count > 0,
             JsonSchema = Validation.DiscussSchema(withMessages),
         };
         var timeout = TimeSpan.FromMinutes(ctx.Config.ReviewerTimeoutMinutes);
