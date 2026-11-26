@@ -13,7 +13,7 @@ public static class Attachments
     /// <summary>The extension for the image's format, from its first bytes; null when it isn't one of the four.</summary>
     internal static string? Extension(ReadOnlySpan<byte> b)
     {
-        if (b.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G'])) return ".png";
+        if (b.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A])) return ".png";
         if (b.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])) return ".jpg";
         if (b.StartsWith("GIF8"u8)) return ".gif";
         if (b.Length >= 12 && b.StartsWith("RIFF"u8) && b[8..12].SequenceEqual("WEBP"u8)) return ".webp";
