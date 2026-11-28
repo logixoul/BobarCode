@@ -24,10 +24,10 @@
           <SolidColorBrush x:Key="RowOpenBg" Color="#08000000" />
           <SolidColorBrush x:Key="OutcomeBg" Color="#0C000000" />
           <SolidColorBrush x:Key="MutedFg" Color="#5C5C5C" />
-          <SolidColorBrush x:Key="SidebarBg" Color="#00EEEEEE" />
+          <SolidColorBrush x:Key="SidebarBg" Color="#83F3F3F3" />
           <SolidColorBrush x:Key="SidebarFallbackBg" Color="#EEEEEE" />
           <!-- The run pane: the sidebar's backdrop, half as transparent -->
-          <SolidColorBrush x:Key="MainBg" Color="#80EEEEEE" />
+          <SolidColorBrush x:Key="MainBg" Color="#C0F3F3F3" />
           <!-- Over the bare blurred wallpaper (Windows: WallpaperBrush), sidebar and run pane -->
           <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#D3F3F3F3" />
           <SolidColorBrush x:Key="MainWallpaperTint" Color="#E0FFFFFF" />
@@ -44,19 +44,20 @@
           <SolidColorBrush x:Key="RejectFg" Color="#FFB68C" />
           <SolidColorBrush x:Key="LiveBg" Color="#3396D2FF" /><SolidColorBrush x:Key="LiveFg" Color="#9CD6FF" />
           <SolidColorBrush x:Key="AwaitBg" Color="#3BFCC84E" /><SolidColorBrush x:Key="AwaitFg" Color="#FFD68A" />
-          <SolidColorBrush x:Key="TableHeaderBg" Color="#27FFFFFF" />
-          <SolidColorBrush x:Key="TableTotalBg" Color="#26FFFFFF" />
-          <SolidColorBrush x:Key="TableBorder" Color="#33FFFFFF" />
+		  <SolidColorBrush x:Key="TableBg" Color="#B3202020" />
+          <SolidColorBrush x:Key="TableHeaderBg" Color="#17FFFFFF" />
+          <SolidColorBrush x:Key="TableTotalBg" Color="#16FFFFFF" />
+          <SolidColorBrush x:Key="TableBorder" Color="#23FFFFFF" />
           <SolidColorBrush x:Key="RowBorder" Color="#2EFFFFFF" />
           <SolidColorBrush x:Key="RowHoverBg" Color="#2AFFFFFF" />
           <SolidColorBrush x:Key="RowOpenBg" Color="#26FFFFFF" />
           <SolidColorBrush x:Key="OutcomeBg" Color="#2BFFFFFF" />
           <SolidColorBrush x:Key="MutedFg" Color="#ABABAB" />
-          <SolidColorBrush x:Key="SidebarBg" Color="#00ffffff" />
+          <SolidColorBrush x:Key="SidebarBg" Color="#E0101010" />
           <SolidColorBrush x:Key="SidebarFallbackBg" Color="#202020" />
-          <SolidColorBrush x:Key="MainBg" Color="#c0202020" />
-          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#e0202020" />
-          <SolidColorBrush x:Key="MainWallpaperTint" Color="#f0202020" />
+          <SolidColorBrush x:Key="MainBg" Color="#E0202020" />
+          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#E0202020" />
+          <SolidColorBrush x:Key="MainWallpaperTint" Color="#F0202020" />
           <SolidColorBrush x:Key="SidebarDivider" Color="#26FFFFFF" />
           <SolidColorBrush x:Key="CardBg" Color="#0FFFFFFF" />
           <SolidColorBrush x:Key="RunSelectedBg" Color="#1FFFFFFF" />
