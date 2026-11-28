@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Bobar.App;
 using Bobar.App.ViewModels;
@@ -14,7 +15,7 @@ namespace Bobar.Shots;
 /// check visual changes. The run is copied into a temp data dir first, so the real runs, trash and gui.json are never
 /// touched; config.json and keys.env are read from the real config dir as usual.
 ///
-///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--out dir]
+///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--theme light|dark] [--out dir]
 ///
 /// One PNG per zoom level (default 1), named &lt;run&gt;@&lt;zoom&gt;.png. --expand opens every round, finding and hindsight
 /// row first; --all copies every run, not just that one, to fill the sidebar; --range picks the
@@ -27,7 +28,7 @@ public static class Program
         var run = Arg(args, "--run");
         if (run is null)
         {
-            Console.Error.WriteLine("usage: bobar-shots --run <id or prefix> [--zoom 1,1.5] [--size 1280x820] [--expand] [--all] [--range 0-3] [--out dir]");
+            Console.Error.WriteLine("usage: bobar-shots --run <id or prefix> [--zoom 1,1.5] [--size 1280x820] [--expand] [--all] [--range 0-3] [--theme light|dark] [--out dir]");
             return 2;
         }
         var zooms = (Arg(args, "--zoom") ?? "1").Split(',').Select(z => double.Parse(z, CultureInfo.InvariantCulture)).ToList();
@@ -65,6 +66,9 @@ public static class Program
             vm.SelectRun(source);
             vm.Refresh();
             var window = new MainWindow { DataContext = vm, Width = size[0], Height = size[1] };
+            // Known quirk: with --theme dark, text inside the table's toggle rows keeps the light theme's foreground.
+            if (Arg(args, "--theme") is { } theme)
+                window.RequestedThemeVariant = theme.Equals("dark", StringComparison.OrdinalIgnoreCase) ? ThemeVariant.Dark : ThemeVariant.Light;
             window.Show();
             Settle();
             if (expand)
@@ -76,7 +80,7 @@ public static class Program
             {
                 vm.Zoom = z;
                 Settle();
-                var file = Path.Combine(outDir, $"{source}@{z.ToString(CultureInfo.InvariantCulture)}.png");
+                var file = Path.Combine(outDir, $"{source}{(Arg(args, "--theme") is { } t ? "-" + t : "")}@{z.ToString(CultureInfo.InvariantCulture)}.png");
                 if (window.CaptureRenderedFrame() is not { } frame)
                 {
                     Console.Error.WriteLine("Nothing was rendered.");

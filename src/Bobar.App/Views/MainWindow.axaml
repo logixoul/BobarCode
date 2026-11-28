@@ -295,8 +295,8 @@
               </Border>
             </WrapPanel>
             <TextBlock Classes="dim" Text="{Binding Subtitle}" TextWrapping="Wrap" IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Foreground="#E8590C" Text="{Binding Notice}" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Foreground="#2F9E44" Text="{Binding Banner}" TextWrapping="Wrap" IsVisible="{Binding Banner, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Foreground="{DynamicResource AwaitFg}" Text="{Binding Notice}" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Foreground="{DynamicResource FixFg}" Text="{Binding Banner}" TextWrapping="Wrap" IsVisible="{Binding Banner, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
           <StackPanel x:Name="RunActions" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,-4,140,0">
             <Button Content="Copy exchange" Click="OnCopyExchange" IsEnabled="{Binding HasExchange}"
@@ -492,7 +492,7 @@
 
                   <!-- Many participants: only the table scrolls sideways; the inspector below keeps the pane's width. -->
                   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasRows}">
-                  <Border BorderBrush="{DynamicResource TableBorder}" BorderThickness="1" CornerRadius="6" ClipToBounds="True" MinWidth="{Binding TableMinWidth}">
+                  <Border Background="{DynamicResource TableBg}" BorderBrush="{DynamicResource TableBorder}" BorderThickness="1" CornerRadius="6" ClipToBounds="True" MinWidth="{Binding TableMinWidth}">
                     <StackPanel>
                       <Border Background="{DynamicResource TableHeaderBg}" Padding="12,0" Height="32">
                         <Grid ColumnDefinitions="56,*">
@@ -667,7 +667,7 @@
                       <Button Content="Submit" Command="{Binding SubmitCommand}" Classes="accent" Padding="20,6" />
                       <TextBlock Classes="dim" VerticalAlignment="Center" Text="Pick an option or write a comment for every question to submit."
                                  IsVisible="{Binding !AllAnswered}" />
-                      <TextBlock Foreground="#C92A2A" VerticalAlignment="Center" Text="{Binding Error}" TextWrapping="Wrap" />
+                      <TextBlock Foreground="{DynamicResource BugFg}" VerticalAlignment="Center" Text="{Binding Error}" TextWrapping="Wrap" />
                     </StackPanel>
                   </StackPanel>
                   </Panel>
@@ -779,7 +779,7 @@
                     <Button Content="Submit" Command="{Binding SubmitCommand}" Classes="accent" Padding="20,6" />
                     <TextBlock Classes="dim" VerticalAlignment="Center" Text="Choose fix or dismiss for every finding to submit."
                                IsVisible="{Binding !AllChosen}" />
-                    <TextBlock Foreground="#C92A2A" VerticalAlignment="Center" Text="{Binding Error}" TextWrapping="Wrap" />
+                    <TextBlock Foreground="{DynamicResource BugFg}" VerticalAlignment="Center" Text="{Binding Error}" TextWrapping="Wrap" />
                   </StackPanel>
                 </StackPanel>
                 </Panel>
