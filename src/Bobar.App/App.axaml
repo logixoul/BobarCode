@@ -17,12 +17,12 @@
           <SolidColorBrush x:Key="AwaitBg" Color="#17FFB100" /><SolidColorBrush x:Key="AwaitFg" Color="#7A4A00" />
           <!-- Surfaces. One neutral per pane: the sidebar recedes (more see-through), the run pane less so.
                Raised surfaces (tables, sidebar cards, hindsight) share one brush. -->
-          <SolidColorBrush x:Key="SidebarBg" Color="#83F3F3F3" />
+          <SolidColorBrush x:Key="SidebarBg" Color="#00000000" />
           <SolidColorBrush x:Key="SidebarFallbackBg" Color="#EEEEEE" />
-          <SolidColorBrush x:Key="MainBg" Color="#C0F8F8F8" />
+          <SolidColorBrush x:Key="MainBg" Color="#00000000" />
           <!-- Over the bare blurred wallpaper (Windows: WallpaperBrush): the same neutrals, more opaque -->
-          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#D3F3F3F3" />
-          <SolidColorBrush x:Key="MainWallpaperTint" Color="#E0F8F8F8" />
+          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#E3F3F3F3" />
+          <SolidColorBrush x:Key="MainWallpaperTint" Color="#FFFFFFFF" />
           <SolidColorBrush x:Key="TableBg" Color="#B3FFFFFF" />
           <SolidColorBrush x:Key="CardBg" Color="#B3FFFFFF" />
           <!-- Overlays on any surface, weakest to strongest: header/total, open, outcome, hover, selected -->
