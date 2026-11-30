@@ -15,6 +15,11 @@
           <SolidColorBrush x:Key="RejectFg" Color="#A13D00" />
           <SolidColorBrush x:Key="LiveBg" Color="#1A2D87D7" /><SolidColorBrush x:Key="LiveFg" Color="#005A9E" />
           <SolidColorBrush x:Key="AwaitBg" Color="#17FFB100" /><SolidColorBrush x:Key="AwaitFg" Color="#7A4A00" />
+          <!-- Run types (sidebar badges): one hue each. Review blue, plan amber, discussion teal, exploration violet. -->
+          <SolidColorBrush x:Key="KindRevBg" Color="#E3EEFB" /><SolidColorBrush x:Key="KindRevFg" Color="#1A5FB4" />
+          <SolidColorBrush x:Key="KindPlanBg" Color="#FBEFD9" /><SolidColorBrush x:Key="KindPlanFg" Color="#8A5300" />
+          <SolidColorBrush x:Key="KindDiscussBg" Color="#DDF3EF" /><SolidColorBrush x:Key="KindDiscussFg" Color="#0B6E64" />
+          <SolidColorBrush x:Key="KindExploreBg" Color="#EDE6FA" /><SolidColorBrush x:Key="KindExploreFg" Color="#5E3BB0" />
           <!-- Surfaces. One neutral per pane: the sidebar recedes (more see-through), the run pane less so.
                Raised surfaces (tables, sidebar cards, hindsight) share one brush. -->
           <SolidColorBrush x:Key="SidebarBg" Color="#00000000" />
@@ -47,6 +52,10 @@
           <SolidColorBrush x:Key="RejectFg" Color="#FFB68C" />
           <SolidColorBrush x:Key="LiveBg" Color="#3396D2FF" /><SolidColorBrush x:Key="LiveFg" Color="#9CD6FF" />
           <SolidColorBrush x:Key="AwaitBg" Color="#3BFCC84E" /><SolidColorBrush x:Key="AwaitFg" Color="#FFD68A" />
+          <SolidColorBrush x:Key="KindRevBg" Color="#1F3550" /><SolidColorBrush x:Key="KindRevFg" Color="#9CC8FF" />
+          <SolidColorBrush x:Key="KindPlanBg" Color="#45341A" /><SolidColorBrush x:Key="KindPlanFg" Color="#FFCF7A" />
+          <SolidColorBrush x:Key="KindDiscussBg" Color="#173F3A" /><SolidColorBrush x:Key="KindDiscussFg" Color="#7FDCCB" />
+          <SolidColorBrush x:Key="KindExploreBg" Color="#352A52" /><SolidColorBrush x:Key="KindExploreFg" Color="#CBB6FF" />
           <SolidColorBrush x:Key="SidebarBg" Color="#E0141414" />
           <SolidColorBrush x:Key="SidebarFallbackBg" Color="#1C1C1C" />
           <SolidColorBrush x:Key="MainBg" Color="#E0202020" />

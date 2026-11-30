@@ -29,9 +29,13 @@ public sealed partial class RunItemViewModel(RunPaths run) : ObservableObject
     [ObservableProperty] public partial string Subtitle { get; set; } = "";
     [ObservableProperty] public partial string StatusLabel { get; set; } = "";
     [ObservableProperty] public partial IBrush BadgeBrush { get; set; } = Brushes.Gray;
-    /// <summary>Its type as a three-letter badge for its one-line row ("REV", "PLN", "DSC", "EXP"), and spelled out for the badge's tooltip.</summary>
+    /// <summary>Its type as a three-letter badge for its one-line row ("REV", "PLN", "DSC", "EXP"; the view adds the icon and tint),
+    /// and spelled out for the badge's tooltip.</summary>
     [ObservableProperty] public partial string KindBadge { get; set; } = "";
     [ObservableProperty] public partial string KindName { get; set; } = "";
+    [ObservableProperty] public partial bool IsPlanKind { get; set; }
+    [ObservableProperty] public partial bool IsDiscussKind { get; set; }
+    [ObservableProperty] public partial bool IsExploreKind { get; set; }
     /// <summary>The status and the subtitle, for the row's tooltip.</summary>
     [ObservableProperty] public partial string Tip { get; set; } = "";
     [ObservableProperty] public partial bool IsSelected { get; set; }
@@ -86,6 +90,9 @@ public sealed partial class RunItemViewModel(RunPaths run) : ObservableObject
             RunKinds.Plan => ("PLN", "plan review"),
             _ => ("REV", "code review"),
         };
+        IsPlanKind = State.Started?.Kind == RunKinds.Plan;
+        IsDiscussKind = State.IsDiscuss;
+        IsExploreKind = State.IsExplore;
         var age = State.StartedAt is { } t ? Summary.Ago(now - t) + " ago" : "";
         var round = State.CurrentRound is { } r ? $"round {r.Number}" : "starting";
         Subtitle = State.IsDiscuss ? $"discuss · {string.Join(", ", State.Discussers)} · round {State.CurrentDiscussRound?.Number ?? 1} of {State.MaxRounds} · {age}"
