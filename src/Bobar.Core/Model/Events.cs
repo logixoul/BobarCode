@@ -39,7 +39,8 @@ public sealed record RunStarted : RunEvent
     public string Reviewer { get; init; } = "";
     public ReviewerConfig ReviewerConfig { get; init; } = new();
     public int MaxRounds { get; init; }
-    /// <summary><see cref="RunKinds.Explore"/> for a one-shot exploration; null for a review (and in older runs).</summary>
+    /// <summary><see cref="RunKinds.Explore"/>, <see cref="RunKinds.Discuss"/>, or <see cref="RunKinds.Plan"/> for a review of a plan
+    /// (which runs as any review); null for a review of code (and in older runs).</summary>
     public string? Kind { get; init; }
     /// <summary>A review only: the explore run whose findings this change implements (`review start --explore-run`).</summary>
     public string? ExploreRun { get; init; }
@@ -64,6 +65,8 @@ public static class RunKinds
     /// <summary>Several models discuss a question over a fixed number of rounds; the author synthesizes a report (`discuss start`).
     /// Repo is the discussion's folder (--dir), or empty without one; MaxRounds is its number of rounds.</summary>
     public const string Discuss = "discuss";
+    /// <summary>A review of a plan file (`review start --plan`, from /bplan). It runs as any review; only the GUI's label differs.</summary>
+    public const string Plan = "plan";
 }
 
 public sealed record CommitInfo

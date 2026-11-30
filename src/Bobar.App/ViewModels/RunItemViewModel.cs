@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia.Media;
 using Bobar.Core;
 using Bobar.Core.IO;
+using Bobar.Core.Model;
 using Bobar.Core.Runs;
 using Bobar.Core.State;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -28,8 +29,9 @@ public sealed partial class RunItemViewModel(RunPaths run) : ObservableObject
     [ObservableProperty] public partial string Subtitle { get; set; } = "";
     [ObservableProperty] public partial string StatusLabel { get; set; } = "";
     [ObservableProperty] public partial IBrush BadgeBrush { get; set; } = Brushes.Gray;
-    /// <summary>How long ago it started ("4m"), for its one-line row.</summary>
-    [ObservableProperty] public partial string Age { get; set; } = "";
+    /// <summary>Its type as a three-letter badge for its one-line row ("REV", "PLN", "DSC", "EXP"), and spelled out for the badge's tooltip.</summary>
+    [ObservableProperty] public partial string KindBadge { get; set; } = "";
+    [ObservableProperty] public partial string KindName { get; set; } = "";
     /// <summary>The status and the subtitle, for the row's tooltip.</summary>
     [ObservableProperty] public partial string Tip { get; set; } = "";
     [ObservableProperty] public partial bool IsSelected { get; set; }
@@ -77,8 +79,14 @@ public sealed partial class RunItemViewModel(RunPaths run) : ObservableObject
             ? State.DiscussionEnded is not null ? RoundsMax : Math.Max(0, State.DiscussRounds.Count - 1)
             : State.Rounds.Count(r => r.Response is not null));
         RowTitle = StartTime.Length > 0 ? $"{StartTime} · {Name}" : Title;
-        Age = State.StartedAt is { } t ? Summary.Ago(now - t) : "";
-        var age = Age.Length > 0 ? Age + " ago" : "";
+        (KindBadge, KindName) = State.Started?.Kind switch
+        {
+            RunKinds.Discuss => ("DSC", "discussion"),
+            RunKinds.Explore => ("EXP", "exploration"),
+            RunKinds.Plan => ("PLN", "plan review"),
+            _ => ("REV", "code review"),
+        };
+        var age = State.StartedAt is { } t ? Summary.Ago(now - t) + " ago" : "";
         var round = State.CurrentRound is { } r ? $"round {r.Number}" : "starting";
         Subtitle = State.IsDiscuss ? $"discuss · {string.Join(", ", State.Discussers)} · round {State.CurrentDiscussRound?.Number ?? 1} of {State.MaxRounds} · {age}"
             : State.IsExplore ? $"explore · {State.Started?.Reviewer} · {age}" : $"{State.Started?.Reviewer ?? "?"} · {round} · {age}";

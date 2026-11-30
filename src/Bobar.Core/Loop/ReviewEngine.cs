@@ -51,7 +51,8 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// <param name="from">Review the commits from..HEAD (inclusive) plus anything uncommitted; their messages
     /// become the description and <paramref name="description"/> is optional extra notes. Null: uncommitted only.</param>
     /// <param name="exploreRun">The explore run whose findings this change implements (shown in the GUI).</param>
-    public async Task<CommandResult> StartAsync(string reviewer, string? description, string repoDir, CancellationToken ct, string? from = null, string? exploreRun = null)
+    /// <param name="plan">The change is a plan file (/bplan): recorded as <see cref="RunKinds.Plan"/>.</param>
+    public async Task<CommandResult> StartAsync(string reviewer, string? description, string repoDir, CancellationToken ct, string? from = null, string? exploreRun = null, bool plan = false)
     {
         AppConfig config;
         try { config = ConfigStore.Load(Paths); }
@@ -102,7 +103,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         using var lk = RunLock.TryAcquire(run) ?? throw new IOException($"could not lock the new run {run.RunId}");
         var ctx = new Ctx(this, run, config, keys, redactor);
         RunFiles.WriteText(run.Desc, description!.Trim() + "\n", redactor);
-        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, ExploreRun = exploreRun, Name = RepoName(repo), Project = project });
+        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, ExploreRun = exploreRun, Name = RepoName(repo), Project = project });
         var r1 = run.Round(1);
         RunFiles.WriteText(r1.Tree, tree + "\n", redactor);
         RunFiles.WriteText(r1.Diff, diff, redactor);

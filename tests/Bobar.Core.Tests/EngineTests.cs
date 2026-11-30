@@ -628,6 +628,17 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task A_plan_review_is_recorded_as_one_and_runs_as_any_review()
+    {
+        using var env = new TestEnv(Script((1, [Out()])));
+        var r = await env.Engine.StartAsync("fake", "a plan", env.Repo.Dir, CancellationToken.None, plan: true);
+        Assert.Equal("done", r.Status);
+        var state = RunReader.LoadState(env.Run(r));
+        Assert.Equal(RunKinds.Plan, state.Started?.Kind);
+        Assert.False(state.IsExplore || state.IsDiscuss);
+    }
+
+    [Fact]
     public async Task A_mid_run_commit_is_handled()
     {
         using var env = new TestEnv(Script((1, [Out(Finding())]), (2, [Out()])));

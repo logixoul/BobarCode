@@ -30,7 +30,8 @@ public static class Program
         var fromOpt = new Option<string?>("--from") { Description = "Review the commits from this one (inclusive) to HEAD, plus anything uncommitted; e.g. HEAD~2 for the last 3. Their messages are the description." };
         var repoOpt = new Option<string?>("--repo") { Description = "Repository directory (default: current directory)" };
         var exploreRunOpt = new Option<string?>("--explore-run") { Description = "The explore run whose findings this change implements (shown in BobarCode)" };
-        var start = new Command("start", "Create a run and run review 1") { reviewerOpt, descOpt, fromOpt, repoOpt, exploreRunOpt };
+        var planOpt = new Option<bool>("--plan") { Description = "The change is a plan file (/bplan); BobarCode labels the run as a plan review" };
+        var start = new Command("start", "Create a run and run review 1") { reviewerOpt, descOpt, fromOpt, repoOpt, exploreRunOpt, planOpt };
         start.SetAction(async (pr, ct) =>
         {
             var descArg = pr.GetValue(descOpt);
@@ -42,7 +43,7 @@ public static class Program
                 desc = await TryReadInput(stdout, descArg);
                 if (desc is null) return 1;
             }
-            var r = await engine.StartAsync(pr.GetValue(reviewerOpt)!, desc, pr.GetValue(repoOpt) ?? Environment.CurrentDirectory, ct, from, pr.GetValue(exploreRunOpt));
+            var r = await engine.StartAsync(pr.GetValue(reviewerOpt)!, desc, pr.GetValue(repoOpt) ?? Environment.CurrentDirectory, ct, from, pr.GetValue(exploreRunOpt), pr.GetValue(planOpt));
             return Print(stdout, r);
         });
 
