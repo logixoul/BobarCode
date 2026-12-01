@@ -111,10 +111,10 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
                   "cost": { "input": 1.5, "output": 4.5, "cacheRead": 0.075, "cacheWrite": 1.875 }
                 },
                 {
-                  "id": "deepseek/deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash (Command Code)", "reasoning": true, "input": ["text"],
+                  "id": "deepseek/deepseek-v4.1-flash-fast", "name": "DeepSeek V4.1 Flash Fast (Command Code)", "reasoning": true, "input": ["text"],
                   "contextWindow": 1048576, "maxTokens": 262144,
                   "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 0.15, "output": 0.6, "cacheRead": 0.003, "cacheWrite": 0 }
+                  "cost": { "input": 0.16, "output": 0.58, "cacheRead": 0.016, "cacheWrite": 0 }
                 }
               ]
             },

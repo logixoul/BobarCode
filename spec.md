@@ -115,7 +115,7 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
     "luna": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6-luna", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "neon": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-neon", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "cc-sol": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"] },
-    // also cc-terra (gpt-6.1-terra), cc-glm (zai-org/GLM-5.3), cc-qwen4 (Qwen/Qwen4-Max), cc-ds (deepseek/deepseek-v4.1-flash)
+    // also cc-terra (gpt-6.1-terra), cc-glm (zai-org/GLM-5.3), cc-qwen4 (Qwen/Qwen4-Max), cc-ds (deepseek/deepseek-v4.1-flash-fast)
     "opus": { "kind": "claude", "model": "opus", "effort": "medium" }
   },
   "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9)
