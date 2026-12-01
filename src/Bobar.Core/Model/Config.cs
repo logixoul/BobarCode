@@ -31,6 +31,11 @@ public sealed class AppConfig
             ["terra"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6.1-terra", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
             ["luna"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6-luna", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
             ["neon"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "google/gemini-4-neon", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
+            ["cc-sol"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "gpt-6.2-sol", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"] },
+            ["cc-terra"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "gpt-6.1-terra", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"] },
+            ["cc-glm"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "zai-org/GLM-5.3", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
+            ["cc-qwen4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "Qwen/Qwen4-Max", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
+            ["cc-ds"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "deepseek/deepseek-v4.1-flash", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
             ["opus"] = new ReviewerConfig { Kind = ReviewerKinds.Claude, Model = "opus", Effort = "medium" },
         },
         Prices = new()
@@ -43,6 +48,12 @@ public sealed class AppConfig
             ["openrouter/openai/gpt-6.1-terra"] = new Price { Input = 1, Output = 5, CacheRead = 0.05, CacheWrite = 1.25 },
             ["openrouter/openai/gpt-6-luna"] = new Price { Input = 0.1, Output = 0.5, CacheRead = 0.01, CacheWrite = 0.125 },
             ["openrouter/google/gemini-4-neon"] = new Price { Input = 3, Output = 15, CacheRead = 0.15 },
+            // Command Code Pro: the plan's per-token credit rates (DeepSeek at its peak price; off-peak is half).
+            ["commandcode/gpt-6.2-sol"] = new Price { Input = 2, Output = 10, CacheRead = 0.1, CacheWrite = 2.5 },
+            ["commandcode/gpt-6.1-terra"] = new Price { Input = 1, Output = 5, CacheRead = 0.05, CacheWrite = 1.25 },
+            ["commandcode/zai-org/GLM-5.3"] = new Price { Input = 1.4, Output = 4.4, CacheRead = 0.26 },
+            ["commandcode/Qwen/Qwen4-Max"] = new Price { Input = 1.5, Output = 4.5, CacheRead = 0.075, CacheWrite = 1.875 },
+            ["commandcode/deepseek/deepseek-v4.1-flash"] = new Price { Input = 0.15, Output = 0.6, CacheRead = 0.003 },
         },
     };
 }

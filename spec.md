@@ -114,6 +114,8 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
     "terra": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.1-terra", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "luna": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6-luna", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "neon": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-neon", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
+    "cc-sol": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"] },
+    // also cc-terra (gpt-6.1-terra), cc-glm (zai-org/GLM-5.3), cc-qwen4 (Qwen/Qwen4-Max), cc-ds (deepseek/deepseek-v4.1-flash)
     "opus": { "kind": "claude", "model": "opus", "effort": "medium" }
   },
   "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9)
@@ -125,7 +127,8 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
     "openrouter/z-ai/glm-5.3": { "input": 1.4, "output": 4.4, "cacheRead": 0.26 },
     "openrouter/openai/gpt-6.1-terra": { "input": 1, "output": 5, "cacheRead": 0.05 },
     "openrouter/openai/gpt-6-luna": { "input": 0.1, "output": 0.5, "cacheRead": 0.01 },
-    "openrouter/google/gemini-4-neon": { "input": 3, "output": 15, "cacheRead": 0.15 }
+    "openrouter/google/gemini-4-neon": { "input": 3, "output": 15, "cacheRead": 0.15 },
+    "commandcode/gpt-6.2-sol": { "input": 2, "output": 10, "cacheRead": 0.1 }
   }
 }
 ```

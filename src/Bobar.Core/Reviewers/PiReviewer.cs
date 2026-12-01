@@ -33,7 +33,9 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     /// to Pi's built-in OpenRouter provider (Pi 1.5.2's OpenRouter catalog lacks them; metadata and compat copied
     /// from its 6.1 Sol and Gemini 4 Argon entries, Gemini max output a guess), and Qwen4 Max (compat from Qwen3.8 Max).
     /// The GLM-5.3 entry overrides Pi's own to pin the host (`openRouterRouting`): Z.AI, else Together, never the
-    /// cheap fp4 hosts. Drop each once Pi ships it (keep GLM's pinning).
+    /// cheap fp4 hosts. Drop each once Pi ships it (keep GLM's pinning). `commandcode` is the Command Code Pro
+    /// plan's OpenAI-compatible Provider API (calls draw on the plan's credits); compat is Lithos's conservative set,
+    /// since its docs list neither unsupported fields nor the reasoning parameter.
     /// </summary>
     public const string Models = """
         {
@@ -64,6 +66,55 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
                   "maxTokens": 262144,
                   "thinkingLevelMap": { "off": "none", "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": "max" },
                   "cost": { "input": 0.35, "output": 1.4, "cacheRead": 0.007, "cacheWrite": 0 }
+                }
+              ]
+            },
+            "commandcode": {
+              "name": "Command Code",
+              "baseUrl": "https://api.commandcode.ai/provider/v1",
+              "api": "openai-completions",
+              "apiKey": "$COMMAND_CODE_API_KEY",
+              "authHeader": true,
+              "compat": {
+                "supportsStore": false,
+                "supportsDeveloperRole": false,
+                "supportsReasoningEffort": true,
+                "supportsUsageInStreaming": true,
+                "maxTokensField": "max_tokens",
+                "thinkingFormat": "openai",
+                "sendSessionAffinityHeaders": false,
+                "supportsLongCacheRetention": false
+              },
+              "models": [
+                {
+                  "id": "gpt-6.2-sol", "name": "GPT-6.2 Sol (Command Code)", "reasoning": true, "input": ["text"],
+                  "contextWindow": 1050000, "maxTokens": 128000,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 }
+                },
+                {
+                  "id": "gpt-6.1-terra", "name": "GPT-6.1 Terra (Command Code)", "reasoning": true, "input": ["text"],
+                  "contextWindow": 1050000, "maxTokens": 128000,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 1, "output": 5, "cacheRead": 0.05, "cacheWrite": 1.25 }
+                },
+                {
+                  "id": "zai-org/GLM-5.3", "name": "GLM-5.3 (Command Code)", "reasoning": true, "input": ["text"],
+                  "contextWindow": 1048576, "maxTokens": 131072,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 1.4, "output": 4.4, "cacheRead": 0.26, "cacheWrite": 0 }
+                },
+                {
+                  "id": "Qwen/Qwen4-Max", "name": "Qwen 4 Max (Command Code)", "reasoning": true, "input": ["text"],
+                  "contextWindow": 1000000, "maxTokens": 131072,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 1.5, "output": 4.5, "cacheRead": 0.075, "cacheWrite": 1.875 }
+                },
+                {
+                  "id": "deepseek/deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash (Command Code)", "reasoning": true, "input": ["text"],
+                  "contextWindow": 1048576, "maxTokens": 262144,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 0.15, "output": 0.6, "cacheRead": 0.003, "cacheWrite": 0 }
                 }
               ]
             },

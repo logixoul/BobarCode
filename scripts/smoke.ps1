@@ -40,7 +40,7 @@
   .\scripts\smoke.ps1 -Reviewer opus -RealOpus
 #>
 param(
-    [ValidateSet("ds", "sol", "hydrogen", "qwen4", "glm", "terra", "luna", "neon", "opus")][string]$Reviewer = "ds",
+    [ValidateSet("ds", "sol", "hydrogen", "qwen4", "glm", "terra", "luna", "neon", "cc-sol", "cc-terra", "cc-glm", "cc-qwen4", "cc-ds", "opus")][string]$Reviewer = "ds",
     [switch]$RealOpus,
     [switch]$Keep,
     [string]$RepoDir,
