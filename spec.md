@@ -401,7 +401,7 @@ claude -p --output-format stream-json --verbose --model <m> --effort <e>
 
 | type | fields |
 |---|---|
-| `run_started` | repo, base, seed, commits (sha + message; `--from` only), reviewer shorthand + resolved config, maxRounds; `kind: "explore"` for an explore run, `"discuss"` for a discussion, `"plan"` for a plan review (`--plan`) (absent: a code review); `exploreRun`, the explore run a review implements (`--explore-run`); `project`, the main checkout's folder name from `git rev-parse --git-common-dir` (the same for all of a repo's worktrees; absent outside git) |
+| `run_started` | repo, base, seed, commits (sha + message; `--from` only), reviewer shorthand + resolved config, maxRounds; `kind: "explore"` for an explore run, `"discuss"` for a discussion, `"plan"` for a plan review (`--plan`) (absent: a code review); `exploreRun`, the explore run a review implements (`--explore-run`); `name`, the display name (a review's `--name`, else the id's name part); `project`, the main checkout's folder name from `git rev-parse --git-common-dir` (the same for all of a repo's worktrees; absent outside git) |
 | `review_requested` | round |
 | `reviewer_retry` | round, reason, delaySeconds, fresh (a failed resume redone in a fresh session) |
 | `review_received` | round, counts by severity, maintained/new/withdrawn counts, durationMs, usage, costUsd (or null), models, reasoning, sessionId |
