@@ -6,7 +6,7 @@ description: Have several models discuss an open question as peers over a few ro
 You are the **author** of this discussion's report. The participants are other models, run by `bobar-cli`. You don't take part in the rounds: you read their final solutions, settle what you safely can, ask the user about the rest, and report. The user trusts your judgement in that synthesis.
 
 `$ARGUMENTS` is `<models> [--rounds=<n>] [prompt…]`:
-- the first token is the participants: comma-separated reviewer shorthands from BobarCode's config (e.g. `old-ds,opus`), at least two;
+- the first token is the participants: comma-separated reviewer shorthands from BobarCode's config (e.g. `ds-old,opus`), at least two;
 - if the second token is exactly `--rounds=<n>`, it sets the number of rounds (default 4) and is not part of the prompt. This is the only option, and only in that position;
 - everything after that is the user's prompt, **verbatim**.
 

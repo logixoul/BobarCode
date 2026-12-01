@@ -29,8 +29,8 @@ A Windows and macOS tool with two exes built from one codebase. It runs a review
 ## 2. The loop as you see it
 
 1. You finish a change in Claude Code, uncommitted.
-2. You type `/breview old-ds` (or `/breview old-ds 3` to also review the last 3 commits, if you committed before reviewing).
-3. Claude writes a short description of the change and calls `bobar-cli review start --reviewer old-ds --desc -`.
+2. You type `/breview ds-old` (or `/breview ds-old 3` to also review the last 3 commits, if you committed before reviewing).
+3. Claude writes a short description of the change and calls `bobar-cli review start --reviewer ds-old --desc -`.
 4. The reviewer (DeepSeek through Pi) reviews the uncommitted changes and returns findings.
 5. Claude decides fix or reject for each finding, applies the fixes, and calls `bobar-cli review next <run> --response -` with its reasoning.
 6. The reviewer re-reviews the new state. It sees the author's response, can withdraw or maintain the findings the author rejected, and can raise new ones.
@@ -106,16 +106,16 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
   "openGuiOnDecisions": true,
   "reviewerInstructions": "",   // e.g. "Prefer lightweight designs."
   "reviewers": {
-    "old-ds":   { "kind": "pi", "provider": "lithos", "model": "deepseek-ai/DeepSeek-V4.1-Flash-ultra", "thinking": "high", "env": ["LITHOS_API_KEY"] },
-    "old-sol":  { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.2-sol", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "old-hydrogen": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-hydrogen", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "old-qwen4": { "kind": "pi", "provider": "openrouter", "model": "qwen/qwen4-max", "thinking": "high", "env": ["OPENROUTER_API_KEY"] },
-    "old-glm":  { "kind": "pi", "provider": "openrouter", "model": "z-ai/glm-5.3", "thinking": "high", "env": ["OPENROUTER_API_KEY"] },
-    "old-terra": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.1-terra", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "old-luna": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6-luna", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "old-neon": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-neon", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "cc-sol": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"] },
-    // also cc-terra (gpt-6.1-terra), cc-glm (zai-org/GLM-5.3), cc-qwen4 (Qwen/Qwen4-Max), cc-ds (deepseek/deepseek-v4.1-flash-fast)
+    "ds-old":   { "kind": "pi", "provider": "lithos", "model": "deepseek-ai/DeepSeek-V4.1-Flash-ultra", "thinking": "high", "env": ["LITHOS_API_KEY"] },
+    "sol-old":  { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.2-sol", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
+    "hydrogen-old": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-hydrogen", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
+    "qwen4-old": { "kind": "pi", "provider": "openrouter", "model": "qwen/qwen4-max", "thinking": "high", "env": ["OPENROUTER_API_KEY"] },
+    "glm-old":  { "kind": "pi", "provider": "openrouter", "model": "z-ai/glm-5.3", "thinking": "high", "env": ["OPENROUTER_API_KEY"] },
+    "terra-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.1-terra", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
+    "luna-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6-luna", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
+    "neon-old": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-neon", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
+    "sol-cc": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"] },
+    // also terra-cc (gpt-6.1-terra), glm-cc (zai-org/GLM-5.3), qwen4-cc (Qwen/Qwen4-Max), ds-cc (deepseek/deepseek-v4.1-flash-fast)
     "opus": { "kind": "claude", "model": "opus", "effort": "medium" }
   },
   "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9)
@@ -132,7 +132,7 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
   }
 }
 ```
-- A reviewer's **shorthand is its key** (`old-ds`, `old-sol`, `old-hydrogen`, `old-qwen4`, `old-glm`, `old-terra`, `old-luna`, `old-neon`, `cc-sol`, `cc-terra`, `cc-glm`, `cc-qwen4`, `cc-ds`, `opus`). Add more by adding keys.
+- A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol-cc`, `terra-cc`, `glm-cc`, `qwen4-cc`, `ds-cc`, `opus`). Add more by adding keys.
 - `env` lists the `keys.env` entries passed to that reviewer's process, and only those.
 - `serviceTier` (Pi only, optional), e.g. `"flex"`: the provider's service tier, set by a small Pi extension (INFRA_FINDINGS §3). Its prices are keyed `provider/model@tier` (e.g. `openrouter/openai/gpt-6.2-sol@flex`); without such a key the cost is unknown, never the standard price.
 - `reviewerInstructions` is your standing taste for every review, in every repo (empty by default). It goes into the reviewer prompt as its own section, which says the repo's `CLAUDE.md` / `AGENTS.md` wins on conflict. Project-specific rules belong there, not here: the author reads them too. The GUI's Settings window edits this field; the rest of the file is edited by hand (Settings → "Open config file").
@@ -421,7 +421,7 @@ Secrets never appear in events: a single redactor masks every `keys.env` value i
 `Summary.Lines(RunState)` in Core is a pure function that turns the state into the feed. The CLI prints it to stderr as it goes. For example:
 
 ```
-Requesting review from old-ds (DeepSeek-V4.1-Flash-ultra)…
+Requesting review from ds-old (DeepSeek-V4.1-Flash-ultra)…
 Reviewer returned 6 findings: 1 bug, 2 risk, 1 design, 2 nit.        1m48s · $0.004
 Author will fix 1 bug, 1 risk, 1 nit; rejects 3 (and is now acting on them…)
 Sending the author's response to the reviewer and requesting re-review…
@@ -488,7 +488,7 @@ name: breview
 description: Have another model review your uncommitted changes (or the last N commits too) and iterate on its findings via bobar-cli. Use when the user types /breview <reviewer> [N].
 ---
 
-You are the **author** in a review loop run by `bobar-cli`. `$ARGUMENTS` is `<reviewer> [N]`: the reviewer is a shorthand from BobarCode's config and is required; the optional N means "also review the last N commits". If `$ARGUMENTS` names no reviewer (it's empty, or only a number), there is no default: stop with an error telling the user to name one, e.g. `/breview cc-sol` (the reviewers are the keys of `reviewers` in BobarCode's config.json), and run nothing.
+You are the **author** in a review loop run by `bobar-cli`. `$ARGUMENTS` is `<reviewer> [N]`: the reviewer is a shorthand from BobarCode's config and is required; the optional N means "also review the last N commits". If `$ARGUMENTS` names no reviewer (it's empty, or only a number), there is no default: stop with an error telling the user to name one, e.g. `/breview sol-cc` (the reviewers are the keys of `reviewers` in BobarCode's config.json), and run nothing.
 
 1. Don't commit anything during the loop.
 2. Start: run (Bash, `run_in_background: true`, don't poll; you'll be notified):
@@ -517,7 +517,7 @@ All tests use `FakeReviewer` and temp git repos. They cover:
 - Event folding and `Summary.Lines` (golden text).
 - The repair turn, the transient retry, timeout tree-kill (with a fake child process), and the redactor.
 
-`scripts/smoke.ps1` runs one real `old-ds` review on a tiny scratch repo (opt-in, a few cents). `-Reviewer old-sol|opus` is behind a flag. `opus` there uses `--model haiku` unless Opus behaviour is under test.
+`scripts/smoke.ps1` runs one real `ds-old` review on a tiny scratch repo (opt-in, a few cents). `-Reviewer sol-old|opus` is behind a flag. `opus` there uses `--model haiku` unless Opus behaviour is under test.
 
 ## 14. Milestones
 

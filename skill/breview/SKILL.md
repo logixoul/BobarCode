@@ -3,7 +3,7 @@ name: breview
 description: Have another model review your uncommitted changes (or the last N commits too) and iterate on its findings via bobar-cli. Use when the user types /breview <reviewer> [N].
 ---
 
-You are the **author** in a review loop run by `bobar-cli`. `$ARGUMENTS` is `<reviewer> [N]`: the reviewer is a shorthand from BobarCode's config and is required; the optional N means "also review the last N commits". If `$ARGUMENTS` names no reviewer (it's empty, or only a number), there is no default: stop with an error telling the user to name one, e.g. `/breview cc-sol` (the reviewers are the keys of `reviewers` in BobarCode's config.json), and run nothing.
+You are the **author** in a review loop run by `bobar-cli`. `$ARGUMENTS` is `<reviewer> [N]`: the reviewer is a shorthand from BobarCode's config and is required; the optional N means "also review the last N commits". If `$ARGUMENTS` names no reviewer (it's empty, or only a number), there is no default: stop with an error telling the user to name one, e.g. `/breview sol-cc` (the reviewers are the keys of `reviewers` in BobarCode's config.json), and run nothing.
 
 1. Don't commit anything during the loop.
 2. Start: run (Bash, `run_in_background: true`, don't poll; you'll be notified):

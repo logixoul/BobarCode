@@ -25,7 +25,7 @@ public static class Program
 
         var runArg = new Argument<string>("run") { Description = "Run id (or a unique part of it)" };
 
-        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json (e.g. old-ds, cc-sol, opus; 'fake' for testing)", Required = true };
+        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json (e.g. ds-old, sol-cc, opus; 'fake' for testing)", Required = true };
         var descOpt = new Option<string?>("--desc") { Description = "File with the change description, or - for stdin (required unless --from; with --from, optional extra notes)" };
         var fromOpt = new Option<string?>("--from") { Description = "Review the commits from this one (inclusive) to HEAD, plus anything uncommitted; e.g. HEAD~2 for the last 3. Their messages are the description." };
         var repoOpt = new Option<string?>("--repo") { Description = "Repository directory (default: current directory)" };
@@ -64,7 +64,7 @@ public static class Program
         });
         var explore = new Command("explore", "One-shot explorations of the whole repo (stream, verdicts, cancel, show and hindsight are under `review`)") { exploreStart, exploreFinish };
 
-        var modelsOpt = new Option<string>("--models") { Description = "Comma-separated shorthands from config.json, at least two (e.g. old-ds,opus)", Required = true };
+        var modelsOpt = new Option<string>("--models") { Description = "Comma-separated shorthands from config.json, at least two (e.g. ds-old,opus)", Required = true };
         var questionOpt = new Option<string>("--prompt") { Description = "File with the question, or - for stdin", Required = true };
         var slugOpt = new Option<string>("--slug") { Description = "Short topic name for the run id: a-z, 0-9 and '-', at most 40 characters", Required = true };
         var dirOpt = new Option<string?>("--dir") { Description = "The folder the question is about (the participants' read-only cwd). Omit when there is none." };
