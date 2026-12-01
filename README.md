@@ -18,7 +18,7 @@ dotnet test          # FakeReviewer only, no model calls
 powershell -File scripts\install.ps1
 ```
 
-Publishes both exes into `dist\`, copies them to `%LOCALAPPDATA%\Programs\BobarCode`, adds that to your user PATH, adds a Start menu shortcut and installs the skills to `~\.claude\skills\` (`breview` and `bplan`).
+Publishes both exes into `dist\`, copies them to `%LOCALAPPDATA%\Programs\BobarCode`, adds that to your user PATH, adds a Start menu shortcut and installs the skills (`breview`, `bplan`, `bexplore-cleanup`, `bdiscuss`) to `~\.claude\skills\`, and to `~\.commandcode\skills\` when Command Code is installed. The skills work in either agent.
 
 On macOS:
 
@@ -26,7 +26,7 @@ On macOS:
 scripts/install.sh
 ```
 
-Publishes both into `dist/`, wraps them in `BobarCode.app` in `~/Applications`, links `~/.local/bin/bobar-cli` to the CLI inside it (adding `~/.local/bin` to PATH in `~/.zprofile` if needed) and installs the skills to `~/.claude/skills/`. Needs the .NET 11 SDK; `claude` (and `pi`, for Pi reviewers) must be on the PATH your Claude Code shell sees.
+Publishes both into `dist/`, wraps them in `BobarCode.app` in `~/Applications`, links `~/.local/bin/bobar-cli` to the CLI inside it (adding `~/.local/bin` to PATH in `~/.zprofile` if needed) and installs the skills to `~/.claude/skills/` (and `~/.commandcode/skills/` when Command Code is installed). Needs the .NET 11 SDK; `claude` (and `pi`, for Pi reviewers) must be on the PATH your Claude Code shell sees.
 
 Then put your provider keys in `%APPDATA%\BobarCode\keys.env` (macOS: `~/Library/Application Support/BobarCode/keys.env`):
 
@@ -36,7 +36,7 @@ OPENROUTER_API_KEY=...
 COMMAND_CODE_API_KEY=...   # the *-cc reviewers (Command Code plan credits)
 ```
 
-Reviewers live in `config.json` beside it (created with defaults on first use; "Open config file" in the app's Settings opens it).
+Reviewers live in `config.json` beside it (created with defaults on first use; "Open config file" in the app's Settings opens it). Upgrades leave an existing config unchanged: use its `reviewers` keys in place of the examples below, or edit it to add or rename keys. Older defaults include names like `ds` and `cc-sol` rather than `ds-old` and `sol-cc`. To add a Command Code reviewer, copy its definition and matching price from the current defaults in [`Config.cs`](src/Bobar.Core/Model/Config.cs) and set `COMMAND_CODE_API_KEY`; renaming an old provider's key alone does not change its provider.
 
 To steer every review, in every repo, write reviewer instructions under "Settings" in the app (stored as `"reviewerInstructions"` in config.json), e.g. "Prefer lightweight designs.". Put rules for one project in that repo's `CLAUDE.md` / `AGENTS.md` instead: the reviewer reads them, and so does Claude when it writes the code. They win when the two conflict.
 

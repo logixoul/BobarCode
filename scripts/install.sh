@@ -4,6 +4,7 @@
 #  2. wraps them in dist/BobarCode.app and copies it to ~/Applications (closing a running GUI first)
 #  3. links ~/.local/bin/bobar-cli to the CLI inside the bundle (and puts ~/.local/bin on PATH in ~/.zprofile)
 #  4. copies the breview, bplan, bexplore-cleanup and bdiscuss skills to ~/.claude/skills/
+#     (and to ~/.commandcode/skills/ when Command Code is installed)
 # Options: --skip-publish, --no-skill, --install-dir <dir> (default ~/Applications)
 set -euo pipefail
 
@@ -99,10 +100,15 @@ case ":$PATH:" in
 esac
 
 if [ "$no_skill" = 0 ]; then
-    for name in breview bplan bexplore-cleanup bdiscuss; do
-        mkdir -p "$HOME/.claude/skills/$name"
-        cp "$root/skill/$name/SKILL.md" "$HOME/.claude/skills/$name/"
-        echo "Skill installed to $HOME/.claude/skills/$name"
+    # Claude Code always; Command Code too when it's installed (it doesn't read ~/.claude/skills).
+    agent_dirs=".claude"
+    [ -d "$HOME/.commandcode" ] && agent_dirs="$agent_dirs .commandcode"
+    for agent_dir in $agent_dirs; do
+        for name in breview bplan bexplore-cleanup bdiscuss; do
+            mkdir -p "$HOME/$agent_dir/skills/$name"
+            cp "$root/skill/$name/SKILL.md" "$HOME/$agent_dir/skills/$name/"
+            echo "Skill installed to $HOME/$agent_dir/skills/$name"
+        done
     done
     rm -rf "$HOME/.claude/skills/lx-review" # the breview skill used to be called lx-review
 fi

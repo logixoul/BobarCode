@@ -8,6 +8,7 @@
   3. adds the install dir to the user PATH (so Claude can call bobar-cli)
   4. adds a Start menu shortcut for bobar.exe
   5. copies the breview, bplan, bexplore-cleanup and bdiscuss skills to ~\.claude\skills\
+     (and to ~\.commandcode\skills\ when Command Code is installed)
 #>
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\BobarCode"),
@@ -57,11 +58,15 @@ $sc.Save()
 Write-Host "Start menu shortcut: $lnk"
 
 if (-not $NoSkill) {
-    foreach ($name in "breview", "bplan", "bexplore-cleanup", "bdiscuss") {
-        $skillDir = Join-Path $env:USERPROFILE ".claude\skills\$name"
-        New-Item -ItemType Directory -Force $skillDir | Out-Null
-        Copy-Item -Force (Join-Path $root "skill\$name\SKILL.md") $skillDir
-        Write-Host "Skill installed to $skillDir"
+    # Claude Code always; Command Code too when it's installed (it doesn't read ~\.claude\skills).
+    $agentDirs = @(".claude") + @(".commandcode" | Where-Object { Test-Path (Join-Path $env:USERPROFILE $_) })
+    foreach ($agentDir in $agentDirs) {
+        foreach ($name in "breview", "bplan", "bexplore-cleanup", "bdiscuss") {
+            $skillDir = Join-Path $env:USERPROFILE "$agentDir\skills\$name"
+            New-Item -ItemType Directory -Force $skillDir | Out-Null
+            Copy-Item -Force (Join-Path $root "skill\$name\SKILL.md") $skillDir
+            Write-Host "Skill installed to $skillDir"
+        }
     }
     # The breview skill used to be called lx-review.
     $oldSkill = Join-Path $env:USERPROFILE ".claude\skills\lx-review"
