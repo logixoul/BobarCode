@@ -33,7 +33,7 @@ Then put your provider keys in `%APPDATA%\BobarCode\keys.env` (macOS: `~/Library
 ```
 LITHOS_API_KEY=...
 OPENROUTER_API_KEY=...
-COMMAND_CODE_API_KEY=...   # the *-cc reviewers (Command Code plan credits)
+COMMAND_CODE_API_KEY=...   # the Command Code reviewers (sol, terra, glm, qwen4, ds; plan credits)
 ```
 
 Reviewers live in `config.json` beside it (created with defaults on first use; "Open config file" in the app's Settings opens it).
@@ -42,7 +42,7 @@ To steer every review, in every repo, write reviewer instructions under "Setting
 
 ## Use
 
-In Claude Code, with uncommitted changes: `/breview ds-old` (or `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `opus`, or a Command Code one: `sol-cc`, `terra-cc`, `glm-cc`, `qwen4-cc`, `ds-cc`). To also review the last 3 commits (say you forgot to review before committing): `/breview ds-old 3`. To try the loop without model calls: `/breview fake`.
+In Claude Code, with uncommitted changes: `/breview ds-old` (or `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `opus`, or a Command Code one: `sol`, `terra`, `glm`, `qwen4`, `ds`). To also review the last 3 commits (say you forgot to review before committing): `/breview ds-old 3`. To try the loop without model calls: `/breview fake`.
 
 To review a plan you've agreed on with Claude: `/bplan ds-old` (or `/bplan ds-old docs/plan.md`). Claude writes the plan to `plan.md` in the repo root, unless the file already exists, and the reviewer and Claude iterate on it in place. Run it again with another reviewer to review the improved plan. The plan file must stay uncommitted while it's being reviewed, so bplan stops if it's committed with no edits since. After the last plan review, commit, delete or .gitignore it, or it will show up in your next `/breview`.
 

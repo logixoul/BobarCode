@@ -25,7 +25,7 @@ public static class Program
 
         var runArg = new Argument<string>("run") { Description = "Run id (or a unique part of it)" };
 
-        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json (e.g. ds-old, sol-cc, opus; 'fake' for testing)", Required = true };
+        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json (e.g. ds-old, sol, opus; 'fake' for testing)", Required = true };
         var descOpt = new Option<string?>("--desc") { Description = "File with the change description, or - for stdin (required unless --from; with --from, optional extra notes)" };
         var fromOpt = new Option<string?>("--from") { Description = "Review the commits from this one (inclusive) to HEAD, plus anything uncommitted; e.g. HEAD~2 for the last 3. Their messages are the description." };
         var repoOpt = new Option<string?>("--repo") { Description = "Repository directory (default: current directory)" };

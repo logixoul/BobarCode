@@ -114,8 +114,8 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
     "terra-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.1-terra", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "luna-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6-luna", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "neon-old": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-neon", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "sol-cc": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"] },
-    // also terra-cc (gpt-6.1-terra), glm-cc (zai-org/GLM-5.3), qwen4-cc (Qwen/Qwen4-Max), ds-cc (deepseek/deepseek-v4.1-flash-fast)
+    "sol": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"] },
+    // also terra (gpt-6.1-terra), glm (zai-org/GLM-5.3), qwen4 (Qwen/Qwen4-Max), ds (deepseek/deepseek-v4.1-flash-fast)
     "opus": { "kind": "claude", "model": "opus", "effort": "medium" }
   },
   "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9)
@@ -132,7 +132,7 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
   }
 }
 ```
-- A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol-cc`, `terra-cc`, `glm-cc`, `qwen4-cc`, `ds-cc`, `opus`). Add more by adding keys.
+- A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol`, `terra`, `glm`, `qwen4`, `ds`, `opus`). Add more by adding keys.
 - `env` lists the `keys.env` entries passed to that reviewer's process, and only those.
 - `serviceTier` (Pi only, optional), e.g. `"flex"`: the provider's service tier, set by a small Pi extension (INFRA_FINDINGS §3). Its prices are keyed `provider/model@tier` (e.g. `openrouter/openai/gpt-6.2-sol@flex`); without such a key the cost is unknown, never the standard price.
 - `reviewerInstructions` is your standing taste for every review, in every repo (empty by default). It goes into the reviewer prompt as its own section, which says the repo's `CLAUDE.md` / `AGENTS.md` wins on conflict. Project-specific rules belong there, not here: the author reads them too. The GUI's Settings window edits this field; the rest of the file is edited by hand (Settings → "Open config file").
@@ -489,7 +489,7 @@ name: breview
 description: Have another model review your uncommitted changes (or the last N commits too) and iterate on its findings via bobar-cli. Use when the user types /breview <reviewer> [N].
 ---
 
-You are the **author** in a review loop run by `bobar-cli`. `$ARGUMENTS` is `<reviewer> [N]`: the reviewer is a shorthand from BobarCode's config and is required; the optional N means "also review the last N commits". If `$ARGUMENTS` names no reviewer (it's empty, or only a number), there is no default: stop with an error telling the user to name one, e.g. `/breview sol-cc` (the reviewers are the keys of `reviewers` in BobarCode's config.json), and run nothing.
+You are the **author** in a review loop run by `bobar-cli`. `$ARGUMENTS` is `<reviewer> [N]`: the reviewer is a shorthand from BobarCode's config and is required; the optional N means "also review the last N commits". If `$ARGUMENTS` names no reviewer (it's empty, or only a number), there is no default: stop with an error telling the user to name one, e.g. `/breview sol` (the reviewers are the keys of `reviewers` in BobarCode's config.json), and run nothing.
 
 1. Don't commit anything during the loop.
 2. Start: run (Bash, `run_in_background: true`, don't poll; you'll be notified):
