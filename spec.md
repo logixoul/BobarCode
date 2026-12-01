@@ -69,7 +69,7 @@ scripts/make-ico.ps1           regenerates src/Bobar.App/Assets/icon.ico from ic
 | Pi's isolated agent dir | `%LOCALAPPDATA%\BobarCode\pi-agent\` (`settings.json`, `models.json`) |
 | Pi sessions | `%LOCALAPPDATA%\BobarCode\pi-sessions\` |
 
-`runId` = `yyyy-MM-dd_HH-mm-ss_<name>`, e.g. `2026-11-25_14-30-05_Fractory`: the name is the repo dir name, or a discussion's `--slug`. A same-second collision gets `-2`, `-3`…. No spaces, since the id is typed into shell commands. Runs from before 2026-11-25 keep their old `yyyyMMdd-HHmmss-<repo>-<4 hex>` ids. Lists sort by the start time parsed from either format (`RunIds`). The GUI labels a run `yyyy-MM-dd HH:mm:ss - <name>`, from `run_started` (its time and `name`), never parsed from the id.
+`runId` = `yyyy-MM-dd_HH-mm-ss_<name>`, e.g. `2026-11-25_14-30-05_Fractory`: the name is the repo dir name, or a discussion's `--slug`. A same-second collision gets `-2`, `-3`…. No spaces, since the id is typed into shell commands. Runs from before 2026-11-25 keep their old `yyyyMMdd-HHmmss-<repo>-<4 hex>` ids. Lists sort by the start time parsed from either format (`RunIds`). The GUI labels a run `yyyy-MM-dd HH:mm:ss - <name>`, from `run_started` (its time and `name`), never parsed from the id. A review started with `--name` (free text, e.g. "Sidebar grouping by git remote") records that as `name`; its id still uses the repo dir name.
 
 ### Run directory
 ```
@@ -310,6 +310,7 @@ A one-shot exploration of the whole repo, used by the `bexplore-cleanup` skill (
 - **The ledger** (`ExploreLedger.Build`, pure) is built from the files of every finished (`explored`) explore run of the same repo, oldest first by start time: each rejected finding becomes a record (refs without line numbers, title, reason). A finding whose `previousId` names a P id (resolved through that run's `ledger.json`) replaces the record it re-proposes, so only the latest verdict of each chain counts: a re-proposal the author accepted drops the old rejection. All records go in the prompt, with no cap.
 - `review start --explore-run <run>` records the exploration a cleanup review implements; the GUI shows it in the run's header.
 - `review start --plan` marks a review of a plan file (`/bplan`): it runs as any review, recorded as `kind: "plan"`; the GUI's sidebar badge shows PLN instead of REV.
+- `review start --name <text>` gives the run a human-readable name for the GUI (whitespace collapsed to single spaces; blank or absent: the repo dir name). The skills have the author make one up from the change under review.
 
 ## 8b. Discussions
 
@@ -494,6 +495,7 @@ You are the **author** in a review loop run by `bobar-cli`. `$ARGUMENTS` is `<re
 2. Start: run (Bash, `run_in_background: true`, don't poll; you'll be notified):
    - Without N: `bobar-cli review start --reviewer <reviewer> --desc -` with a heredoc on stdin containing a short description of the uncommitted changes: what changed and why, and anything a reviewer should know.
    - With N: `bobar-cli review start --reviewer <reviewer> --from HEAD~<N-1>` (so N=1 is `--from HEAD`). The commit messages become the description, and anything uncommitted is reviewed too. If you know something the messages don't say, add `--desc -` with a short heredoc of notes. Your fixes stay uncommitted on top of HEAD; the user commits them.
+   - Either way, add `--name "<name>"`: a brief human-readable name for the run, made up from what's under review (the commits, or the uncommitted changes), in sentence case, at most about 6 words, e.g. `--name "Sidebar grouping by git remote"`. BobarCode lists the run under it.
 
    Just before launching `start` (or `next`), arm the Monitor tool on `bobar-cli review stream` (for `start`; run it in the repo, and arm it first: it waits for the next run that starts) or `bobar-cli review stream <run> --round <k+1>` (for `next` after round k), with `timeout_ms` 1800000. Some reviewers report each finding as soon as they find it: each one arrives as a notification (`### R<k>.<n> [severity] title`, refs, explanation) while the reviewer is still working. It reviews a frozen copy, so you can edit the working tree meanwhile. Decide each streamed finding as in 3, declare the verdict as in 3 (the stream's first line, `RUN <run> round=1`, gives the run id before `start` returns), then apply its fix right away; keep your reasoning for the response. `END` means the reviewer is done. `RESTART` means it started the round over: the findings before it no longer count. Keep the edits you made for them, but when the full result comes, undo any of those edits whose finding isn't in it and that you wouldn't keep on its own merits. Other reviewers stream nothing until `END`. Either way, the background command's own output is what counts.
 3. When the background command finishes, read its output. Its first line is `STATUS: …`.

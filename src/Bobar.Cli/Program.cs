@@ -31,7 +31,8 @@ public static class Program
         var repoOpt = new Option<string?>("--repo") { Description = "Repository directory (default: current directory)" };
         var exploreRunOpt = new Option<string?>("--explore-run") { Description = "The explore run whose findings this change implements (shown in BobarCode)" };
         var planOpt = new Option<bool>("--plan") { Description = "The change is a plan file (/bplan); BobarCode labels the run as a plan review" };
-        var start = new Command("start", "Create a run and run review 1") { reviewerOpt, descOpt, fromOpt, repoOpt, exploreRunOpt, planOpt };
+        var nameOpt = new Option<string?>("--name") { Description = "A short human-readable name for the run, shown in BobarCode (default: the repo's folder name)" };
+        var start = new Command("start", "Create a run and run review 1") { reviewerOpt, descOpt, fromOpt, repoOpt, exploreRunOpt, planOpt, nameOpt };
         start.SetAction(async (pr, ct) =>
         {
             var descArg = pr.GetValue(descOpt);
@@ -43,7 +44,7 @@ public static class Program
                 desc = await TryReadInput(stdout, descArg);
                 if (desc is null) return 1;
             }
-            var r = await engine.StartAsync(pr.GetValue(reviewerOpt)!, desc, pr.GetValue(repoOpt) ?? Environment.CurrentDirectory, ct, from, pr.GetValue(exploreRunOpt), pr.GetValue(planOpt));
+            var r = await engine.StartAsync(pr.GetValue(reviewerOpt)!, desc, pr.GetValue(repoOpt) ?? Environment.CurrentDirectory, ct, from, pr.GetValue(exploreRunOpt), pr.GetValue(planOpt), pr.GetValue(nameOpt));
             return Print(stdout, r);
         });
 
