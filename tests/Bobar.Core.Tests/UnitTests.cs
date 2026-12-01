@@ -489,7 +489,7 @@ public class MiscTests
     public void Pricing_uses_the_table_and_unknown_is_null()
     {
         var prices = AppConfig.CreateDefault().Prices;
-        var ds = AppConfig.CreateDefault().Reviewers["ds"];
+        var ds = AppConfig.CreateDefault().Reviewers["old-ds"];
         var usage = new TokenUsage { Input = 1_000_000, Output = 1_000_000, CacheRead = 1_000_000 };
         Assert.Equal(0.35 + 1.4 + 0.007, Pricing.Cost(ds, [], usage, prices)!.Value, 6);
         Assert.Null(Pricing.Cost(new ReviewerConfig { Provider = "x", Model = "y" }, [], usage, prices));
@@ -513,8 +513,8 @@ public class MiscTests
         var paths = new BobarPaths(dir, dir);
         var cfg = ConfigStore.Load(paths);
         Assert.True(File.Exists(paths.ConfigFile));
-        Assert.Equal(["ds", "sol", "hydrogen", "qwen4", "glm", "terra", "luna", "neon", "cc-sol", "cc-terra", "cc-glm", "cc-qwen4", "cc-ds", "opus"], cfg.Reviewers.Keys);
-        Assert.Equal("lithos", cfg.Reviewers["ds"].Provider);
+        Assert.Equal(["old-ds", "old-sol", "old-hydrogen", "old-qwen4", "old-glm", "old-terra", "old-luna", "old-neon", "cc-sol", "cc-terra", "cc-glm", "cc-qwen4", "cc-ds", "opus"], cfg.Reviewers.Keys);
+        Assert.Equal("lithos", cfg.Reviewers["old-ds"].Provider);
         Assert.DoesNotContain("priceKey", File.ReadAllText(paths.ConfigFile));
         Directory.Delete(dir, true);
     }
@@ -532,7 +532,7 @@ public class MiscTests
         var back = ConfigStore.Load(paths);
         Assert.Equal("Prefer lightweight designs.\nLine two.", back.ReviewerInstructions);
         Assert.Equal(3, back.MaxRounds);
-        Assert.Equal(["ds", "sol", "hydrogen", "qwen4", "glm", "terra", "luna", "neon", "cc-sol", "cc-terra", "cc-glm", "cc-qwen4", "cc-ds", "opus"], back.Reviewers.Keys);
+        Assert.Equal(["old-ds", "old-sol", "old-hydrogen", "old-qwen4", "old-glm", "old-terra", "old-luna", "old-neon", "cc-sol", "cc-terra", "cc-glm", "cc-qwen4", "cc-ds", "opus"], back.Reviewers.Keys);
 
         File.WriteAllText(paths.ConfigFile, "{ broken");
         Assert.Throws<ConfigException>(() => ConfigStore.SaveReviewerInstructions(paths, "x"));

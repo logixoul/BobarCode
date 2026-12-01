@@ -3,7 +3,7 @@ name: bexplore-cleanup
 description: Have a strong model explore the whole repo for cleanup opportunities, pick one cohesive improvement from the findings you accept, implement it, and review it with another model via bobar-cli. Use when the user types /bexplore-cleanup <explorer> [reviewer].
 ---
 
-You are the **author**. This is meant to run unattended (e.g. overnight), so carry on without asking the user anything; they read the result in the morning. `$ARGUMENTS` is `<explorer> [reviewer]`: both are reviewer shorthands from BobarCode's config. The explorer is required; the reviewer for the review loop defaults to `sol`.
+You are the **author**. This is meant to run unattended (e.g. overnight), so carry on without asking the user anything; they read the result in the morning. `$ARGUMENTS` is `<explorer> [reviewer]`: both are reviewer shorthands from BobarCode's config. The explorer is required; the reviewer for the review loop defaults to `old-sol`.
 
 1. **Clean tree first.** Run `git status --porcelain -uall` in the repo root. If it prints anything, or fails, stop and tell the user why (e.g. last night's change is still uncommitted): tonight's review would otherwise mix it in. Don't commit anything, at any point.
 2. **Explore.** Arm the Monitor tool on `bobar-cli review stream` (in the repo, `timeout_ms` 1800000; arm it first: it waits for the next run that starts). Then run, with Bash `run_in_background: true` (don't poll; you'll be notified), `bobar-cli explore start --reviewer <explorer> --prompt -` with this heredoc on stdin (quote the delimiter: `<<'EOF'`):

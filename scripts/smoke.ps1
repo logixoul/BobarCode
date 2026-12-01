@@ -3,7 +3,7 @@
   Opt-in smoke test: one real review on a tiny scratch repo.
 
 .DESCRIPTION
-  Costs real money for Pi reviewers (a few cents for ds). Uses a temp config/data dir, with your
+  Costs real money for Pi reviewers (a few cents for old-ds). Uses a temp config/data dir, with your
   keys.env copied in, so your real runs and config are untouched. `opus` runs Claude with
   --model haiku unless -RealOpus is given (Opus behaviour under test).
 
@@ -30,17 +30,17 @@
   Path to the claude executable for the opus reviewer, when `claude` isn't on PATH.
 
 .EXAMPLE
-  .\scripts\smoke.ps1                 # ds (DeepSeek via Pi)
-  .\scripts\smoke.ps1 -Web            # ds, using web_search and web_fetch
+  .\scripts\smoke.ps1                 # old-ds (DeepSeek via Pi)
+  .\scripts\smoke.ps1 -Web            # old-ds, using web_search and web_fetch
   .\scripts\smoke.ps1 -Reviewer opus -Web
-  .\scripts\smoke.ps1 -Reviewer terra -ServiceTier flex
+  .\scripts\smoke.ps1 -Reviewer old-terra -ServiceTier flex
   .\scripts\smoke.ps1 -Explore
   .\scripts\smoke.ps1 -RepoDir D:\BobarCode -Desc "Streaming findings prototype"
   .\scripts\smoke.ps1 -Reviewer opus  # Claude, as haiku
   .\scripts\smoke.ps1 -Reviewer opus -RealOpus
 #>
 param(
-    [ValidateSet("ds", "sol", "hydrogen", "qwen4", "glm", "terra", "luna", "neon", "cc-sol", "cc-terra", "cc-glm", "cc-qwen4", "cc-ds", "opus")][string]$Reviewer = "ds",
+    [ValidateSet("old-ds", "old-sol", "old-hydrogen", "old-qwen4", "old-glm", "old-terra", "old-luna", "old-neon", "cc-sol", "cc-terra", "cc-glm", "cc-qwen4", "cc-ds", "opus")][string]$Reviewer = "old-ds",
     [switch]$RealOpus,
     [switch]$Keep,
     [string]$RepoDir,
@@ -113,7 +113,7 @@ if ($ServiceTier) {
 
 $descFile = Join-Path $tmp "desc.md"
 if ($Discuss) {
-    $models = if ($Reviewer -eq "opus") { "ds,opus" } else { "$Reviewer,opus" }
+    $models = if ($Reviewer -eq "opus") { "old-ds,opus" } else { "$Reviewer,opus" }
     Write-Host "Running a real 2-round discussion between $models..."
     $out = "In one short paragraph: is a 4-day work week a good idea for a 10-person software startup? Keep your answer under 120 words." |
         & $cli discuss start --models $models --slug smoke --rounds 2 --prompt -

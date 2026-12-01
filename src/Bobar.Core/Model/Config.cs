@@ -23,14 +23,14 @@ public sealed class AppConfig
     {
         Reviewers = new()
         {
-            ["ds"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "lithos", Model = "deepseek-ai/DeepSeek-V4.1-Flash-ultra", Thinking = "high", Env = ["LITHOS_API_KEY"] },
-            ["sol"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6.2-sol", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
-            ["hydrogen"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "google/gemini-4-hydrogen", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
-            ["qwen4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "qwen/qwen4-max", Thinking = "high", Env = ["OPENROUTER_API_KEY"] },
-            ["glm"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "z-ai/glm-5.3", Thinking = "high", Env = ["OPENROUTER_API_KEY"] },
-            ["terra"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6.1-terra", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
-            ["luna"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6-luna", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
-            ["neon"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "google/gemini-4-neon", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
+            ["old-ds"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "lithos", Model = "deepseek-ai/DeepSeek-V4.1-Flash-ultra", Thinking = "high", Env = ["LITHOS_API_KEY"] },
+            ["old-sol"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6.2-sol", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
+            ["old-hydrogen"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "google/gemini-4-hydrogen", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
+            ["old-qwen4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "qwen/qwen4-max", Thinking = "high", Env = ["OPENROUTER_API_KEY"] },
+            ["old-glm"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "z-ai/glm-5.3", Thinking = "high", Env = ["OPENROUTER_API_KEY"] },
+            ["old-terra"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6.1-terra", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
+            ["old-luna"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6-luna", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
+            ["old-neon"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "google/gemini-4-neon", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
             ["cc-sol"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "gpt-6.2-sol", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"] },
             ["cc-terra"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "gpt-6.1-terra", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"] },
             ["cc-glm"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "zai-org/GLM-5.3", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
