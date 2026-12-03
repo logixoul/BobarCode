@@ -36,6 +36,7 @@ public sealed class AppConfig
             ["glm"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "zai-org/GLM-5.3", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
             ["qwen4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "Qwen/Qwen4-Max", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
             ["ds"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "deepseek/deepseek-v4.1-flash-fast", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
+            ["ergo"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "amazon/ergo-1.0", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"] },
             ["opus"] = new ReviewerConfig { Kind = ReviewerKinds.Claude, Model = "opus", Effort = "medium" },
         },
         Prices = new()
@@ -54,6 +55,7 @@ public sealed class AppConfig
             ["commandcode/zai-org/GLM-5.3"] = new Price { Input = 1.4, Output = 4.4, CacheRead = 0.26 },
             ["commandcode/Qwen/Qwen4-Max"] = new Price { Input = 1.5, Output = 4.5, CacheRead = 0.075, CacheWrite = 1.875 },
             ["commandcode/deepseek/deepseek-v4.1-flash-fast"] = new Price { Input = 0.16, Output = 0.58, CacheRead = 0.016 },
+            ["commandcode/amazon/ergo-1.0"] = new Price { Input = 1, Output = 3, CacheRead = 0.03, CacheWrite = 1.25 },
         },
     };
 }
