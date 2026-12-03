@@ -163,6 +163,8 @@ public static class PromptBuilder
 
             Report real problems in the change: what is wrong, why it matters, and what to do instead. Be concrete and check your claims against the code before reporting them. Don't report things that are fine, and don't pad the list.
 
+            Also report where the change could be simpler: the same result with less code, fewer moving parts, an existing helper instead of a new one, or a plainer approach. Say what the simpler version is. File these as `design`, or as `nit` when they are small.
+
             Severity:
             - `bug`: it is wrong: incorrect behaviour, a crash, data loss, a broken contract.
             - `risk`: it may go wrong: edge cases, concurrency, security, error handling, performance cliffs.
