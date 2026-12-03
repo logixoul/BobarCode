@@ -52,7 +52,8 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// become the description and <paramref name="description"/> is optional extra notes. Null: uncommitted only.</param>
     /// <param name="exploreRun">The explore run whose findings this change implements (shown in the GUI).</param>
     /// <param name="plan">The change is a plan file (/bplan): recorded as <see cref="RunKinds.Plan"/>.</param>
-    public async Task<CommandResult> StartAsync(string reviewer, string? description, string repoDir, CancellationToken ct, string? from = null, string? exploreRun = null, bool plan = false)
+    /// <param name="name">A human-readable name for the GUI (free text); null or blank: the repo's folder name.</param>
+    public async Task<CommandResult> StartAsync(string reviewer, string? description, string repoDir, CancellationToken ct, string? from = null, string? exploreRun = null, bool plan = false, string? name = null)
     {
         AppConfig config;
         try { config = ConfigStore.Load(Paths); }
@@ -103,7 +104,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         using var lk = RunLock.TryAcquire(run) ?? throw new IOException($"could not lock the new run {run.RunId}");
         var ctx = new Ctx(this, run, config, keys, redactor);
         RunFiles.WriteText(run.Desc, description!.Trim() + "\n", redactor);
-        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, ExploreRun = exploreRun, Name = RepoName(repo), Project = project });
+        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, ExploreRun = exploreRun, Name = RunName(name, repo), Project = project });
         var r1 = run.Round(1);
         RunFiles.WriteText(r1.Tree, tree + "\n", redactor);
         RunFiles.WriteText(r1.Diff, diff, redactor);
@@ -1009,6 +1010,10 @@ public sealed partial class ReviewEngine(EngineOptions options)
         }
         return false;
     }
+
+    /// <summary>The run's display name: the author's --name on one line, or else the repo's folder name. The run id keeps the folder name.</summary>
+    internal static string RunName(string? name, string repo) =>
+        string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } n ? n : RepoName(repo);
 
     private static string RepoName(string repo) => Path.GetFileName(repo.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : "repo";
 

@@ -36,6 +36,20 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task Name_labels_the_run_but_not_its_id()
+    {
+        using var env = new TestEnv(Script((1, [Out()])));
+        var r = await env.Engine.StartAsync("fake", "desc", env.Repo.Dir, CancellationToken.None, name: "  Sidebar grouping\n by remote ");
+        var s = State(env, r);
+        Assert.Equal("Sidebar grouping by remote", s.Name);
+        Assert.EndsWith("_" + Path.GetFileName(env.Repo.Dir), r.RunId);
+    }
+
+    [Fact]
+    public void Blank_name_falls_back_to_the_folder() =>
+        Assert.Equal("repo-x", ReviewEngine.RunName(" ", Path.Combine("C:", "src", "repo-x")));
+
+    [Fact]
     public async Task Reviewer_instructions_go_into_every_prompt()
     {
         using var env = new TestEnv(Script((1, [Out(Finding("bug", "A"))]), (2, [Out()])), instructions: "Prefer lightweight designs.");

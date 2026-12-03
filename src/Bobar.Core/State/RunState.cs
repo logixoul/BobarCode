@@ -85,7 +85,8 @@ public sealed class RunState
                 return parts[i - 1];
         return parts.Length > 0 ? parts[^1] : "";
     }
-    /// <summary>The id's name part (repo dir name or a discussion's slug); older runs: the repo's own folder name, even in a worktree.</summary>
+    /// <summary>The name a review was started with (`--name`), else the id's name part (repo dir name or a discussion's slug);
+    /// older runs: the repo's own folder name, even in a worktree.</summary>
     public string Name => Started?.Name ?? (Started is { Repo.Length: > 0 } s ? Path.GetFileName(s.Repo.TrimEnd('\\', '/')) : RepoName);
     /// <summary>"2026-11-25 14:30:05 - speakers": from the start time and name, never parsed from the run id.</summary>
     public string Label => StartedAt is { } t ? $"{t.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)} - {Name}" : RunId;

@@ -22,7 +22,7 @@ public sealed partial class RunItemViewModel(RunPaths run) : ObservableObject
 
     [ObservableProperty] public partial string RepoName { get; set; } = "";
     [ObservableProperty] public partial string Title { get; set; } = "";
-    /// <summary>The run's name (its checkout's folder), without the start time <see cref="Title"/> leads with.</summary>
+    /// <summary>The run's name (its `--name`, else its checkout's folder), without the start time <see cref="Title"/> leads with.</summary>
     [ObservableProperty] public partial string Name { get; set; } = "";
     /// <summary>"14:57 · name": the sidebar row, where the card already says which project and day.</summary>
     [ObservableProperty] public partial string RowTitle { get; set; } = "";
