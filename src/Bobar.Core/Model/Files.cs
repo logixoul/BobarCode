@@ -150,10 +150,12 @@ public sealed class DiscussHindsightFile
 }
 
 /// <summary>gui.json (data dir): the GUI's own state, which the CLI never reads. Zoom is the run body's scale;
-/// Theme and Backdrop are picked in Settings.</summary>
+/// Theme and Backdrop are picked in Settings; ReviewerRatings (1-5 stars) in the Reviewers window, keyed by
+/// <see cref="State.ReviewerStatsRow.Key"/>.</summary>
 public sealed class GuiStateFile
 {
     public double Zoom { get; set; } = 1.0;
     public GuiTheme Theme { get; set; } = GuiTheme.System;
     public GuiBackdrop Backdrop { get; set; } = GuiBackdrop.Wallpaper;
+    public Dictionary<string, int> ReviewerRatings { get; set; } = [];
 }

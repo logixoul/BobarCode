@@ -1,4 +1,6 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Bobar.Core;
 using Bobar.Core.Runs;
 using Bobar.Core.State;
@@ -12,20 +14,71 @@ public sealed record HindsightNoteViewModel(string Heading, string Rating, strin
     public bool HasShouldChange => ShouldChange.Length > 0;
 }
 
-/// <summary>
-/// The Reviewers window: per reviewer, the author's average usefulness rating next to cost and time,
-/// and every hindsight's notes, newest first. A snapshot taken when the window opens.
-/// </summary>
-public sealed class ReviewersViewModel
+/// <summary>One of a row's five stars: filled up to the row's rating.</summary>
+public sealed partial class StarViewModel(ReviewerRowViewModel row, int n) : ObservableObject
 {
-    public IReadOnlyList<ReviewerStatsRow> Rows { get; }
+    public int N { get; } = n;
+    public bool Filled => row.Rating >= N;
+    public string Glyph => Filled ? "★" : "☆";
+    public string Tip => row.Rating == N ? "Clear your rating" : $"Rate {N} of 5";
+
+    [RelayCommand]
+    private void Rate() => row.Rate(N);
+
+    internal void Changed()
+    {
+        OnPropertyChanged(nameof(Filled));
+        OnPropertyChanged(nameof(Glyph));
+        OnPropertyChanged(nameof(Tip));
+    }
+}
+
+/// <summary>A Reviewers table row plus the user's own 1-5 star rating of it.</summary>
+public sealed class ReviewerRowViewModel
+{
+    private readonly ReviewersViewModel _owner;
+    public ReviewerStatsRow Stats { get; }
+    public int? Rating { get; private set; }
+    public IReadOnlyList<StarViewModel> Stars { get; }
+
+    public ReviewerRowViewModel(ReviewersViewModel owner, ReviewerStatsRow stats, int? rating)
+    {
+        _owner = owner;
+        Stats = stats;
+        Rating = rating;
+        Stars = Enumerable.Range(1, 5).Select(n => new StarViewModel(this, n)).ToList();
+    }
+
+    /// <summary>Clicking the current rating's star clears it.</summary>
+    internal void Rate(int n)
+    {
+        Rating = Rating == n ? null : n;
+        foreach (var s in Stars) s.Changed();
+        _owner.RatingChanged(this);
+    }
+}
+
+/// <summary>
+/// The Reviewers window: per reviewer, the user's own star rating and the author's average usefulness rating next
+/// to cost and time, highest-rated first, and every hindsight's notes, newest first. A snapshot taken when the
+/// window opens, except for the ratings.
+/// </summary>
+public sealed partial class ReviewersViewModel : ObservableObject
+{
+    private readonly Action<string, int?> _saveRating;
+    private readonly List<ReviewerRowViewModel> _built;
+
+    /// <summary>Rated rows first, by rating; within a rating (and the unrated) in ReviewerStats' order.</summary>
+    [ObservableProperty] public partial IReadOnlyList<ReviewerRowViewModel> Rows { get; private set; }
     public IReadOnlyList<HindsightNoteViewModel> Notes { get; }
     public bool HasRows => Rows.Count > 0;
     public bool HasNotes => Notes.Count > 0;
 
-    public ReviewersViewModel(IReadOnlyList<(RunPaths Paths, RunState State)> runs)
+    public ReviewersViewModel(IReadOnlyList<(RunPaths Paths, RunState State)> runs, Func<string, int?> rating, Action<string, int?> saveRating)
     {
-        Rows = ReviewerStats.Build(runs.Select(r => r.State));
+        _saveRating = saveRating;
+        _built = ReviewerStats.Build(runs.Select(r => r.State)).Select(r => new ReviewerRowViewModel(this, r, rating(r.Key))).ToList();
+        Rows = Sorted();
         var notes = new List<HindsightNoteViewModel>();
         foreach (var (paths, s) in runs.Where(r => r.State.Hindsight is not null).OrderByDescending(r => r.State.Hindsight!.T))
         {
@@ -43,5 +96,13 @@ public sealed class ReviewersViewModel
             notes.Add(new HindsightNoteViewModel($"{s.RepoName} · {when} · {reviewer}", Hindsight.Rating(h.Usefulness), Hindsight.Anchor(h.Usefulness), regrets, h.Notes));
         }
         Notes = notes;
+    }
+
+    private List<ReviewerRowViewModel> Sorted() => _built.OrderByDescending(r => r.Rating ?? 0).ToList(); // stable
+
+    internal void RatingChanged(ReviewerRowViewModel row)
+    {
+        _saveRating(row.Stats.Key, row.Rating);
+        Rows = Sorted();
     }
 }

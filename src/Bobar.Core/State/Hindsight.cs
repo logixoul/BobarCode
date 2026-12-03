@@ -76,6 +76,8 @@ public sealed record ReviewerStatsRow(
     string RejectedWrongly)
 {
     public string UsefulnessText => Usefulness is { } u ? u.ToString("0.0", CultureInfo.InvariantCulture) : "–";
+    /// <summary>What the user's own rating of this row is stored under (gui.json).</summary>
+    public string Key => $"{Reviewer}|{Model}";
 }
 
 /// <summary>The Reviewers window: how useful each reviewer has been, next to what it cost. Pure.</summary>

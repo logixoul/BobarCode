@@ -112,6 +112,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>What the window shows: <see cref="Backdrop"/>, or the one Settings is previewing.</summary>
     [ObservableProperty] public partial GuiBackdrop ShownBackdrop { get; set; }
 
+    /// <summary>The user's 1-5 star rating of a Reviewers window row, or null when unrated.</summary>
+    public int? ReviewerRating(string key) => _gui.ReviewerRatings.TryGetValue(key, out var r) ? r : null;
+
+    /// <summary>Rates a Reviewers window row (null clears it), kept in gui.json.</summary>
+    public void SetReviewerRating(string key, int? rating)
+    {
+        if (rating is { } r) _gui.ReviewerRatings[key] = r;
+        else _gui.ReviewerRatings.Remove(key);
+        SaveGuiState();
+    }
+
     private void SaveGuiState()
     {
         try { RunFiles.WriteJson(_paths.GuiStateFile, _gui, BobarJson.Indented.GuiStateFile, Redactor.None); }
@@ -130,6 +141,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         gui.Zoom = ClampZoom(gui.Zoom);
         if (!Enum.IsDefined(gui.Theme)) gui.Theme = GuiTheme.System;
         if (!Enum.IsDefined(gui.Backdrop)) gui.Backdrop = GuiBackdrop.Wallpaper;
+        gui.ReviewerRatings = (gui.ReviewerRatings ?? []).Where(p => p.Value is >= 1 and <= 5).ToDictionary();
         return gui;
     }
 
@@ -220,7 +232,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void OpenReviewers()
     {
         Refresh();
-        ReviewersRequested?.Invoke(new ReviewersViewModel(_byId.Values.Select(r => (r.Paths, r.State)).ToList()));
+        ReviewersRequested?.Invoke(new ReviewersViewModel(_byId.Values.Select(r => (r.Paths, r.State)).ToList(), ReviewerRating, SetReviewerRating));
     }
 
     private void StartWatcher()
