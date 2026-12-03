@@ -87,13 +87,13 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
               },
               "models": [
                 {
-                  "id": "gpt-6.2-sol", "name": "GPT-6.2 Sol (Command Code)", "reasoning": true, "input": ["text"],
+                  "id": "gpt-6.2-sol", "name": "GPT-6.2 Sol (Command Code)", "reasoning": true, "input": ["text", "image"],
                   "contextWindow": 1050000, "maxTokens": 128000,
                   "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
                   "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 }
                 },
                 {
-                  "id": "gpt-6.1-terra", "name": "GPT-6.1 Terra (Command Code)", "reasoning": true, "input": ["text"],
+                  "id": "gpt-6.1-terra", "name": "GPT-6.1 Terra (Command Code)", "reasoning": true, "input": ["text", "image"],
                   "contextWindow": 1050000, "maxTokens": 128000,
                   "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
                   "cost": { "input": 1, "output": 5, "cacheRead": 0.05, "cacheWrite": 1.25 }
@@ -105,16 +105,22 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
                   "cost": { "input": 1.4, "output": 4.4, "cacheRead": 0.26, "cacheWrite": 0 }
                 },
                 {
-                  "id": "Qwen/Qwen4-Max", "name": "Qwen 4 Max (Command Code)", "reasoning": true, "input": ["text"],
+                  "id": "Qwen/Qwen4-Max", "name": "Qwen 4 Max (Command Code)", "reasoning": true, "input": ["text", "image"],
                   "contextWindow": 1000000, "maxTokens": 131072,
                   "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
                   "cost": { "input": 1.5, "output": 4.5, "cacheRead": 0.075, "cacheWrite": 1.875 }
                 },
                 {
-                  "id": "deepseek/deepseek-v4.1-flash-fast", "name": "DeepSeek V4.1 Flash Fast (Command Code)", "reasoning": true, "input": ["text"],
+                  "id": "deepseek/deepseek-v4.1-flash-fast", "name": "DeepSeek V4.1 Flash Fast (Command Code)", "reasoning": true, "input": ["text", "image"],
                   "contextWindow": 1048576, "maxTokens": 262144,
                   "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": null },
                   "cost": { "input": 0.16, "output": 0.58, "cacheRead": 0.016, "cacheWrite": 0 }
+                },
+                {
+                  "id": "amazon/ergo-1.0", "name": "Amazon Ergo 1.0 (Command Code)", "reasoning": true, "input": ["text"],
+                  "contextWindow": 1000000, "maxTokens": 128000,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 1, "output": 3, "cacheRead": 0.03, "cacheWrite": 1.25 }
                 }
               ]
             },
