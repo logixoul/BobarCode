@@ -105,13 +105,14 @@ public static class Program
                 // The flyout may be its own top level or sit in the window's overlay layer: capture whichever holds it.
                 var popup = (menu as Avalonia.Controls.MenuFlyout)?.Items.OfType<Avalonia.Visual>().FirstOrDefault() is { } item
                     ? Avalonia.Controls.TopLevel.GetTopLevel(item) : null;
-                if (popup?.CaptureRenderedFrame() is { } menuFrame)
+                if (popup?.CaptureRenderedFrame() is not { } menuFrame)
                 {
-                    var menuFile = Path.Combine(outDir, stem + "-menu" + at);
-                    menuFrame.Save(menuFile, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-                    Console.WriteLine(menuFile);
+                    Console.Error.WriteLine("The menu did not render.");
+                    return 1;
                 }
-                else Console.Error.WriteLine("The menu did not render.");
+                var menuFile = Path.Combine(outDir, stem + "-menu" + at);
+                menuFrame.Save(menuFile, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                Console.WriteLine(menuFile);
                 menu.Hide();
                 Settle();
             }
