@@ -67,7 +67,6 @@ public static class Program
             vm.SelectRun(source);
             vm.Refresh();
             var window = new MainWindow { DataContext = vm, Width = size[0], Height = size[1] };
-            // Known quirk: with --theme dark, text inside the table's toggle rows keeps the light theme's foreground.
             if (Arg(args, "--theme") is { } theme)
                 window.RequestedThemeVariant = theme.Equals("dark", StringComparison.OrdinalIgnoreCase) ? ThemeVariant.Dark : ThemeVariant.Light;
             window.Show();

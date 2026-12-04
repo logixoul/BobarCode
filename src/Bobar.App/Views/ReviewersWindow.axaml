@@ -4,7 +4,7 @@
         xmlns:v="using:Bobar.App.Views"
         x:Class="Bobar.App.Views.ReviewersWindow"
         x:DataType="vm:ReviewersViewModel"
-        Icon="/Assets/icon.ico" Title="Stats" Width="1100" Height="560" MinWidth="860" MinHeight="300" WindowStartupLocation="CenterOwner">
+        Icon="/Assets/icon.ico" Title="Model stats" Width="1100" Height="560" MinWidth="860" MinHeight="300" WindowStartupLocation="CenterOwner">
   <Window.Styles>
     <Style Selector="TextBlock.th">
       <Setter Property="FontSize" Value="11.5" />

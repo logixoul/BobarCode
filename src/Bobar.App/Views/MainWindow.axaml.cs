@@ -19,7 +19,12 @@ public partial class MainWindow : Window
         ApplyBackdrop();
         // The client area runs under the title bar: keep clear of the system's own buttons.
         // macOS has its window buttons on the left (over the sidebar), so the run's actions need no clearance on the right.
-        if (OperatingSystem.IsMacOS()) { SidebarTitle.Margin = new Thickness(80, 0, 0, 0); RunActions.Margin = new Thickness(0, -4, 0, 0); }
+        if (OperatingSystem.IsMacOS())
+        {
+            MenuButton.Margin = new Thickness(72, 0, 0, 0);
+            SidebarTitle.Margin = new Thickness(118, 0, 0, 0);
+            RunActions.Margin = new Thickness(0, -4, 0, 0);
+        }
         DataContextChanged += (_, _) =>
         {
             if (DataContext is MainViewModel vm)
@@ -188,6 +193,8 @@ public partial class MainWindow : Window
         }
         catch (Exception) { vm.Notice = failed; }
     }
+
+    private void OnQuit(object? sender, RoutedEventArgs e) => Close();
 
     private void OnDeleteRun(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {

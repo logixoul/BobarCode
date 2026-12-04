@@ -137,19 +137,19 @@
          so a click on the chevron would release outside the button and never toggle. -->
     <Style Selector="ToggleButton.row:pressed"><Setter Property="RenderTransform" Value="none" /></Style>
     <Style Selector="ToggleButton.row /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ToggleButtonForeground}" />
     </Style>
     <Style Selector="ToggleButton.row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RowHoverBg}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ToggleButtonForeground}" />
     </Style>
     <Style Selector="ToggleButton.row:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RowHoverBg}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ToggleButtonForeground}" />
     </Style>
     <Style Selector="ToggleButton.row:checked /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RowOpenBg}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ToggleButtonForeground}" />
     </Style>
     <Style Selector="ToggleButton.row:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RowHoverBg}" />
