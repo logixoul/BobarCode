@@ -37,6 +37,10 @@ public sealed class AppConfig
             ["qwen4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "Qwen/Qwen4-Max", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
             ["ds"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "deepseek/deepseek-v4.1-flash-fast", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
             ["ergo"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "amazon/ergo-1.0", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"] },
+            ["mimo-pro"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "xiaomi/mimo-v2.6-pro", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
+            ["mimo-flash"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "xiaomi/mimo-v2.6-flash", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
+            ["hy4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "tencent/hy4", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
+            ["hy4-flash"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "tencent/hy4-flash", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"] },
             ["opus"] = new ReviewerConfig { Kind = ReviewerKinds.Claude, Model = "opus", Effort = "medium" },
         },
         Prices = new()
@@ -56,6 +60,10 @@ public sealed class AppConfig
             ["commandcode/Qwen/Qwen4-Max"] = new Price { Input = 1.5, Output = 4.5, CacheRead = 0.075, CacheWrite = 1.875 },
             ["commandcode/deepseek/deepseek-v4.1-flash-fast"] = new Price { Input = 0.16, Output = 0.58, CacheRead = 0.016 },
             ["commandcode/amazon/ergo-1.0"] = new Price { Input = 1, Output = 3, CacheRead = 0.03, CacheWrite = 1.25 },
+            ["commandcode/xiaomi/mimo-v2.6-pro"] = new Price { Input = 0.435, Output = 0.87, CacheRead = 0.0036 },
+            ["commandcode/xiaomi/mimo-v2.6-flash"] = new Price { Input = 0.14, Output = 0.28, CacheRead = 0.0028 },
+            ["commandcode/tencent/hy4"] = new Price { Input = 0.834, Output = 2.501, CacheRead = 0.042 },
+            ["commandcode/tencent/hy4-flash"] = new Price { Input = 0.07, Output = 0.281, CacheRead = 0.003 },
         },
     };
 }

@@ -121,6 +121,30 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
                   "contextWindow": 1000000, "maxTokens": 128000,
                   "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
                   "cost": { "input": 1, "output": 3, "cacheRead": 0.03, "cacheWrite": 1.25 }
+                },
+                {
+                  "id": "xiaomi/mimo-v2.6-pro", "name": "MiMo V2.6 Pro (Command Code)", "reasoning": true, "input": ["text", "image"],
+                  "contextWindow": 1048576, "maxTokens": 131072,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 0.435, "output": 0.87, "cacheRead": 0.0036, "cacheWrite": 0 }
+                },
+                {
+                  "id": "xiaomi/mimo-v2.6-flash", "name": "MiMo V2.6 Flash (Command Code)", "reasoning": true, "input": ["text", "image"],
+                  "contextWindow": 1048576, "maxTokens": 131072,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 0.14, "output": 0.28, "cacheRead": 0.0028, "cacheWrite": 0 }
+                },
+                {
+                  "id": "tencent/hy4", "name": "Tencent Hy4 (Command Code)", "reasoning": true, "input": ["text", "image"],
+                  "contextWindow": 1024000, "maxTokens": 131072,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 0.834, "output": 2.501, "cacheRead": 0.042, "cacheWrite": 0 }
+                },
+                {
+                  "id": "tencent/hy4-flash", "name": "Tencent Hy4 Flash (Command Code)", "reasoning": true, "input": ["text", "image"],
+                  "contextWindow": 1024000, "maxTokens": 131072,
+                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+                  "cost": { "input": 0.07, "output": 0.281, "cacheRead": 0.003, "cacheWrite": 0 }
                 }
               ]
             },

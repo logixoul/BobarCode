@@ -513,7 +513,7 @@ public class MiscTests
         var paths = new BobarPaths(dir, dir);
         var cfg = ConfigStore.Load(paths);
         Assert.True(File.Exists(paths.ConfigFile));
-        Assert.Equal(["ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ergo", "opus"], cfg.Reviewers.Keys);
+        Assert.Equal(["ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ergo", "mimo-pro", "mimo-flash", "hy4", "hy4-flash", "opus"], cfg.Reviewers.Keys);
         Assert.Equal("lithos", cfg.Reviewers["ds-old"].Provider);
         Assert.DoesNotContain("priceKey", File.ReadAllText(paths.ConfigFile));
         Directory.Delete(dir, true);
@@ -532,7 +532,7 @@ public class MiscTests
         var back = ConfigStore.Load(paths);
         Assert.Equal("Prefer lightweight designs.\nLine two.", back.ReviewerInstructions);
         Assert.Equal(3, back.MaxRounds);
-        Assert.Equal(["ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ergo", "opus"], back.Reviewers.Keys);
+        Assert.Equal(["ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ergo", "mimo-pro", "mimo-flash", "hy4", "hy4-flash", "opus"], back.Reviewers.Keys);
 
         File.WriteAllText(paths.ConfigFile, "{ broken");
         Assert.Throws<ConfigException>(() => ConfigStore.SaveReviewerInstructions(paths, "x"));
