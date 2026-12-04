@@ -16,11 +16,12 @@ namespace Bobar.Shots;
 /// check visual changes. The run is copied into a temp data dir first, so the real runs, trash and gui.json are never
 /// touched; config.json and keys.env are read from the real config dir as usual.
 ///
-///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--theme light|dark] [--out dir]
+///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--theme light|dark] [--out dir]
 ///
 /// One PNG per zoom level (default 1), named &lt;run&gt;@&lt;zoom&gt;.png. --expand opens every round, finding and hindsight
 /// row first; --all copies every run, not just that one, to fill the sidebar; --range picks the
-/// sidebar's range (0 24 hours, 1 7 days, 2 30 days, 3 All time). Use a tall --size (e.g. 1280x3000) to capture a long body without scrolling.
+/// sidebar's range (0 24 hours, 1 7 days, 2 30 days, 3 All time); --menu opens the hamburger menu and also saves it as
+/// &lt;run&gt;-menu@&lt;zoom&gt;.png. Use a tall --size (e.g. 1280x3000) to capture a long body without scrolling.
 /// </summary>
 public static class Program
 {
@@ -29,7 +30,7 @@ public static class Program
         var run = Arg(args, "--run");
         if (run is null)
         {
-            Console.Error.WriteLine("usage: bobar-shots --run <id or prefix> [--zoom 1,1.5] [--size 1280x820] [--expand] [--all] [--range 0-3] [--theme light|dark] [--out dir]");
+            Console.Error.WriteLine("usage: bobar-shots --run <id or prefix> [--zoom 1,1.5] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--theme light|dark] [--out dir]");
             return 2;
         }
         var zooms = (Arg(args, "--zoom") ?? "1").Split(',').Select(z => double.Parse(z, CultureInfo.InvariantCulture)).ToList();
@@ -83,7 +84,9 @@ public static class Program
             {
                 vm.Zoom = z;
                 Settle();
-                var file = Path.Combine(outDir, $"{source}{(Arg(args, "--theme") is { } t ? "-" + t : "")}@{z.ToString(CultureInfo.InvariantCulture)}.png");
+                var stem = $"{source}{(Arg(args, "--theme") is { } t ? "-" + t : "")}";
+                var at = $"@{z.ToString(CultureInfo.InvariantCulture)}.png";
+                var file = Path.Combine(outDir, stem + at);
                 if (window.CaptureRenderedFrame() is not { } frame)
                 {
                     Console.Error.WriteLine("Nothing was rendered.");
@@ -91,6 +94,26 @@ public static class Program
                 }
                 frame.Save(file, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
                 Console.WriteLine(file);
+                if (!args.Contains("--menu")) continue;
+                if (window.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.Name == "MenuButton") is not { Flyout: Avalonia.Controls.Primitives.PopupFlyoutBase menu } button)
+                {
+                    Console.Error.WriteLine("No menu button with a flyout to open.");
+                    return 1;
+                }
+                menu.ShowAt(button);
+                Settle();
+                // The flyout may be its own top level or sit in the window's overlay layer: capture whichever holds it.
+                var popup = (menu as Avalonia.Controls.MenuFlyout)?.Items.OfType<Avalonia.Visual>().FirstOrDefault() is { } item
+                    ? Avalonia.Controls.TopLevel.GetTopLevel(item) : null;
+                if (popup?.CaptureRenderedFrame() is { } menuFrame)
+                {
+                    var menuFile = Path.Combine(outDir, stem + "-menu" + at);
+                    menuFrame.Save(menuFile, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                    Console.WriteLine(menuFile);
+                }
+                else Console.Error.WriteLine("The menu did not render.");
+                menu.Hide();
+                Settle();
             }
             window.Close();
             vm.Dispose();

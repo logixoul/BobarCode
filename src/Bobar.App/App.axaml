@@ -1,6 +1,8 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Bobar.App.ViewModels"
+             xmlns:sty="using:FluentAvalonia.Styling"
+             xmlns:chrome="using:Avalonia.Controls.Chrome"
              x:Class="Bobar.App.App"
              RequestedThemeVariant="Default">
   <Application.Resources>
@@ -79,7 +81,30 @@
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
-    <FluentTheme />
+    <sty:FluentAvaloniaTheme PreferUserAccentColor="True" />
+    <!-- FluentAvalonia's drawn window decorations always draw the title, which would sit under the main window's menu
+         button. Avalonia's own theme hides it when TitleBarDecorations leaves the title out; restore that rule. -->
+    <Styles>
+      <Styles.Resources>
+        <ControlTheme x:Key="{x:Type chrome:WindowDrawnDecorations}" TargetType="chrome:WindowDrawnDecorations"
+                      BasedOn="{StaticResource {x:Type chrome:WindowDrawnDecorations}}">
+          <Style Selector="^:not(:has-title) /template/ Panel#PART_TitleTextPanel">
+            <Setter Property="IsVisible" Value="False" />
+          </Style>
+        </ControlTheme>
+      </Styles.Resources>
+    </Styles>
+    <!-- Menus: roomy and rounded, like the Windows 11 inbox apps (Notepad) -->
+    <Style Selector="MenuFlyoutPresenter, ContextMenu">
+      <Setter Property="MinWidth" Value="220" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="MenuItem">
+      <Setter Property="Padding" Value="14,9" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
     <Style Selector="TextBlock.muted">
       <Setter Property="Opacity" Value="0.65" />
     </Style>
