@@ -95,6 +95,9 @@ public sealed class ReviewerConfig
     [JsonIgnore] public string ModelShort => Model.Contains('/') ? Model[(Model.LastIndexOf('/') + 1)..] : Model;
 
     [JsonIgnore] public string? Reasoning => Kind == ReviewerKinds.Claude ? Effort : Thinking;
+
+    /// <summary>Short model name with its effort for display, e.g. gpt-6.1-terra @ medium.</summary>
+    [JsonIgnore] public string ModelWithEffort => string.IsNullOrWhiteSpace(Reasoning) ? ModelShort : $"{ModelShort} @ {Reasoning}";
 }
 
 /// <summary>
