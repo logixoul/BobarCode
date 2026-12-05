@@ -32,6 +32,10 @@
     <Style Selector="Button.cell.selected"><Setter Property="Background" Value="{DynamicResource RowOpenBg}" /></Style>
     <Style Selector="Button.cell.selected TextBlock.celltext"><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style Selector="Button.seg"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="10,4" /></Style>
+    <!-- A round's Activity button: quiet until it is the round shown below the table -->
+    <Style Selector="Button.act"><Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="8,2" /><Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedFg}" /></Style>
+    <Style Selector="Button.act.on"><Setter Property="Foreground" Value="{DynamicResource LiveFg}" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style Selector="Button.seg.on"><Setter Property="Background" Value="{DynamicResource RowOpenBg}" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <!-- The sidebar's empty space drags the window (see SidebarPane); what's in it stays clickable. -->
     <Style Selector="Border.card, ComboBox.range, DockPanel#SidebarPane ScrollBar, DockPanel#RunPane Button, DockPanel#RunPane SelectableTextBlock">
@@ -359,7 +363,6 @@
           <StackPanel x:Name="RunActions" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,-4,140,0">
             <Button Content="Copy exchange" Click="OnCopyExchange" IsEnabled="{Binding HasExchange}"
                     ToolTip.Tip="Copy every round's findings with the author's responses (and your decisions) as plain text" />
-            <Button Content="Details" Command="{Binding OpenDetailsCommand}" IsVisible="{Binding !IsDiscuss}" />
             <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}" />
           </StackPanel>
         </Grid>
@@ -394,6 +397,7 @@
                         <DataTemplate x:DataType="vm:RoundRowViewModel">
                           <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource RowBorder}">
                             <StackPanel>
+                              <Panel>
                               <ToggleButton Classes="row" Classes.live="{Binding IsLive}" IsChecked="{Binding IsExpanded}"
                                             IsHitTestVisible="{Binding CanExpand}" Focusable="{Binding CanExpand}">
                                 <Grid ColumnDefinitions="56,*,190,76,76">
@@ -406,7 +410,7 @@
                                     </Panel>
                                     <TextBlock Classes="dim" Text="{Binding NumberText}" VerticalAlignment="Center" />
                                   </StackPanel>
-                                  <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,4">
+                                  <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,4,80,4">
                                     <ItemsControl ItemsSource="{Binding Chips}">
                                       <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -440,6 +444,14 @@
                                   <TextBlock Grid.Column="4" Classes="num" VerticalAlignment="Center" Text="{Binding Cost}" />
                                 </Grid>
                               </ToggleButton>
+                              <!-- Over the row rather than in it, so it works on rows that can't expand (a clean or live round).
+                                   No background: clicks elsewhere fall through to the row. -->
+                              <Grid ColumnDefinitions="56,*,190,76,76" Margin="12,0">
+                                <Button Grid.Column="1" Classes="act" Classes.on="{Binding IsActivityOpen}" Command="{Binding ToggleActivityCommand}"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Content="Activity"
+                                        ToolTip.Tip="Show or hide this round's reviewer activity below the table: its thinking, tool calls and their results" />
+                              </Grid>
+                              </Panel>
 
                               <!-- The round's findings -->
                               <Border Background="{DynamicResource RowOpenBg}" Padding="52,2,12,8" IsVisible="{Binding IsExpanded}">
@@ -521,6 +533,23 @@
                         <TextBlock Grid.Column="4" Classes="num" FontWeight="SemiBold" Text="{Binding Table.TotalCost}" />
                       </Grid>
                     </Border>
+                  </StackPanel>
+                </Border>
+
+                <!-- The round whose Activity you clicked: its reviewer's activity (live while it works) -->
+                <Border BorderBrush="{DynamicResource TableBorder}" BorderThickness="1" CornerRadius="6" Padding="14,12" IsVisible="{Binding HasActivity}">
+                  <StackPanel Spacing="8">
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                        <Button Content="Expand all" Command="{Binding Activity.ExpandAllCommand}" />
+                        <Button Content="Collapse all" Command="{Binding Activity.CollapseAllCommand}" />
+                        <Button Content="Copy log" Click="OnCopyActivity" Tag="{Binding Activity}"
+                                ToolTip.Tip="Copy this round's activity as plain text, details included" />
+                        <Button Content="Close" Command="{Binding CloseActivityCommand}" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding ActivityTitle}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    </DockPanel>
+                    <v:ActivityLog DataContext="{Binding Activity}" />
                   </StackPanel>
                 </Border>
 
@@ -644,9 +673,9 @@
                     <StackPanel Spacing="8">
                       <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-                          <Button Content="Expand all" Command="{Binding ExpandAllCommand}" IsVisible="{Binding ShowActivity}" />
-                          <Button Content="Collapse all" Command="{Binding CollapseAllCommand}" IsVisible="{Binding ShowActivity}" />
-                          <Button Content="Copy log" Click="OnCopyActivity" IsVisible="{Binding ShowActivity}"
+                          <Button Content="Expand all" Command="{Binding Activity.ExpandAllCommand}" IsVisible="{Binding ShowActivity}" />
+                          <Button Content="Collapse all" Command="{Binding Activity.CollapseAllCommand}" IsVisible="{Binding ShowActivity}" />
+                          <Button Content="Copy log" Click="OnCopyActivity" Tag="{Binding Activity}" IsVisible="{Binding ShowActivity}"
                                   ToolTip.Tip="Copy this turn's activity as plain text, details included" />
                           <Button Content="Close" Command="{Binding CloseSelectionCommand}" />
                         </StackPanel>
@@ -660,13 +689,8 @@
                       </DockPanel>
                       <TextBlock Classes="dropped" Text="{Binding SelectedNote}" TextWrapping="Wrap"
                                  IsVisible="{Binding SelectedNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                      <!-- Bounded, so a long log doesn't push the questions and report away; follows the end while you're there. -->
                       <Panel IsVisible="{Binding ShowActivity}">
-                        <ScrollViewer x:Name="ActivityScroll" MaxHeight="460" HorizontalScrollBarVisibility="Disabled" Padding="0,0,14,0">
-                          <ItemsControl ItemsSource="{Binding Activity.Entries}" />
-                        </ScrollViewer>
-                        <Button x:Name="JumpLatest" Content="Jump to latest ↓" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                Margin="0,0,20,6" IsVisible="False" Click="OnJumpLatest" />
+                        <v:ActivityLog DataContext="{Binding Activity}" />
                       </Panel>
                       <StackPanel Spacing="8" IsVisible="{Binding ShowReply}">
                         <v:MarkdownView Markdown="{Binding SelectedSolution}" />

@@ -86,7 +86,7 @@ scripts/make-ico.ps1           regenerates src/Bobar.App/Assets/icon.ico from ic
     delta.patch          previous round's tree..this tree (round ≥ 2 only)
     history.md           earlier rounds' findings and author responses, rendered (round ≥ 2 only)
     prompt.md            the exact prompt sent to the reviewer
-    reviewer.jsonl       raw reviewer stream (for the Details modal)
+    reviewer.jsonl       raw reviewer stream (for the GUI's activity logs)
     findings.jsonl       streaming reviewers only, append-only: each finding as it was reported ({"id", ...finding, "t"}), and {"restart": true} where a retried call started over
     verdicts.jsonl       the author's verdicts declared before its response (`review verdicts`), one line per call ({"t", "fix": [ids], "reject": [ids]}); display only
     review.json          validated reviewer output plus CLI-assigned ids
@@ -461,9 +461,9 @@ You decided: fix 1. Ending review session.
 
     Before the hindsight arrives, the section says it hasn't been sent yet. It isn't shown for cancelled runs.
   - **Copy exchange** button: copies every round's findings with the author's responses and your decisions as plain text.
-  - **Details** button: a modal with the raw reviewer activity per round from `reviewer.jsonl` (text, thinking, tool calls with their arguments, errors), tailing live.
+  - **Activity**: each round's row has an Activity button that opens that round's raw reviewer activity from `reviewer.jsonl` (text, thinking, tool calls with their arguments, errors) below the table, tailing live; click it again or Close to hide it.
   - **Cancel** button (unfinished runs): runs the `cancel` logic.
-- **A discussion's right pane:** the question (collapsed); a table with one row per round and one column per participant (time, cost, messages, dropped/retry marks; a live timer while one works), with per-participant totals. Click a reply to read its solution and messages below the table. Then the outcome; the **questions panel** while the author awaits answers (one card per question: its context, radio options, Add comment; an overall comment; Submit, enabled once each question has an option or a comment; writes `answers.json` and appends `answers_submitted`); your submitted answers; the report; and the hindsight (score, reason, notes). Details shows each participant's raw stream per round. Copy exchange copies the question, every round's solutions and messages, your answers and the report.
+- **A discussion's right pane:** the question (collapsed); a table with one row per round and one column per participant (time, cost, messages, dropped/retry marks; a live timer while one works), with per-participant totals. Click a participant's cell to read its solution and messages, or its raw activity (live while it works), below the table. Then the outcome; the **questions panel** while the author awaits answers (one card per question: its context, radio options, Add comment; an overall comment; Submit, enabled once each question has an option or a comment; writes `answers.json` and appends `answers_submitted`); your submitted answers; the report; and the hindsight (score, reason, notes). Copy exchange copies the question, every round's solutions and messages, your answers and the report.
 - **Decisions panel** (below the table while the run awaits decisions): one card per rejected finding, showing severity, title, explanation, refs, the author's reasoning and the earlier thread. Each card has:
   - a two-way toggle: **Fix it** (side with the reviewer) / **Dismiss** (side with the author);
   - an **Add comment** button that reveals a textarea.

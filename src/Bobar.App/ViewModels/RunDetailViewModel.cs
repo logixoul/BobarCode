@@ -11,14 +11,15 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Bobar.App.ViewModels;
 
-/// <summary>The right pane for the selected run: the summary, Details, Copy exchange, Cancel.</summary>
+/// <summary>The right pane for the selected run: the summary, a round's reviewer activity, Copy exchange, Cancel.</summary>
 public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run) : ObservableObject
 {
     private int _eventCount = -1;
     private DateTime _cancelArmedUntil;
 
     public RunPaths Paths { get; } = run;
-    public SummaryTableViewModel Table { get; } = new();
+    private SummaryTableViewModel? _table;
+    public SummaryTableViewModel Table => _table ??= new(ToggleActivity);
     public HindsightViewModel Hindsight { get; } = new();
     private List<RoundData> _rounds = [];
     private DecisionsFile? _decisions;
@@ -109,6 +110,53 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
             Hindsight.Update(s.WantsHindsight, h is null ? null : HindsightView.Build(h, _rounds, _decisions));
         }
         Table.Update(SummaryTable.Build(s, _rounds, DateTimeOffset.Now, LastActivity(s), LiveCost(s), _decisions, Live(s)));
+        UpdateActivity();
+    }
+
+    private int? _activityRound;
+
+    /// <summary>The reviewer activity of the round whose Activity button you clicked, tailed while shown.</summary>
+    public ActivityFeed Activity { get; } = new();
+
+    [ObservableProperty] public partial bool HasActivity { get; set; }
+    [ObservableProperty] public partial string ActivityTitle { get; set; } = "";
+
+    /// <summary>Opens a round's activity below the table, or closes it if it is the one shown.</summary>
+    private void ToggleActivity(RoundRowViewModel row)
+    {
+        if (_activityRound == row.Number)
+        {
+            CloseActivity();
+            return;
+        }
+        _activityRound = row.Number;
+        Activity.Clear();
+        HasActivity = true;
+        UpdateActivity(row.IsLive ? ActivityScroll.End : ActivityScroll.Top);
+    }
+
+    /// <summary>Keeps the shown round's activity current on each tick (live while its reviewer works).</summary>
+    private void UpdateActivity(ActivityScroll scroll = ActivityScroll.Follow)
+    {
+        var row = Table.Rounds.FirstOrDefault(r => r.Number == _activityRound);
+        foreach (var r in Table.Rounds) r.IsActivityOpen = r == row;
+        if (_activityRound is not { } n) return;
+        if (row is null)
+        {
+            CloseActivity();
+            return;
+        }
+        ActivityTitle = $"Round {n} · reviewer activity" + (row.IsLive ? " · live" : "");
+        Activity.Refresh([(null, Paths.Round(n).ReviewerLog)], row.IsLive ? "Waiting for activity…" : "(no activity was logged)", "", scroll);
+    }
+
+    [RelayCommand]
+    private void CloseActivity()
+    {
+        _activityRound = null;
+        HasActivity = false;
+        Activity.Clear();
+        foreach (var r in Table.Rounds) r.IsActivityOpen = false;
     }
 
     private (int Events, long Findings, long Verdicts, LiveRound? Live) _liveRound = (-1, -1, -1, null);
@@ -151,9 +199,6 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
         var f = new FileInfo(Paths.Round(r.Number).ReviewerLog);
         return f.Exists ? new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero) : null;
     }
-
-    [RelayCommand]
-    private void OpenDetails() => main.RequestDetails(Paths);
 
     /// <summary>Two clicks within 4 s, so a stray click doesn't kill a review.</summary>
     [RelayCommand]

@@ -44,9 +44,6 @@ public sealed partial class DiscussRowViewModel(int round) : ObservableObject
     [ObservableProperty] public partial IReadOnlyList<DiscussCellViewModel> Cells { get; set; } = [];
 }
 
-/// <summary>Where the activity view should scroll after its entries change.</summary>
-public enum ActivityScroll { Follow, Top, End }
-
 /// <summary>The right pane's body for a discussion: the question, the rounds table, the selected turn (its reply or
 /// its activity), questions, report.</summary>
 public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redactor, Action afterSubmit) : ObservableObject
@@ -56,9 +53,6 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
 
     /// <summary>The selected turn's activity log, tailed while it is shown.</summary>
     public ActivityFeed Activity { get; } = new();
-
-    /// <summary>Raised after the activity entries changed; the view scrolls as asked (Follow: only if it was at the bottom).</summary>
-    public event Action<ActivityScroll>? ActivityChanged;
 
     public ObservableCollection<DiscussRowViewModel> Rows { get; } = [];
 
@@ -192,8 +186,7 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
     private void RefreshActivity(ActivityScroll scroll)
     {
         if (_selected is null) return;
-        if (Activity.Refresh([(null, SelectedLog)], IsLive ? "Waiting for activity…" : "(no activity was logged)", ""))
-            ActivityChanged?.Invoke(scroll);
+        Activity.Refresh([(null, SelectedLog)], IsLive ? "Waiting for activity…" : "(no activity was logged)", "", scroll);
     }
 
     [RelayCommand]
@@ -209,12 +202,6 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
         ShowActivity = true;
         RefreshActivity(IsLive ? ActivityScroll.End : ActivityScroll.Top);
     }
-
-    [RelayCommand] private void ExpandAll() => Activity.SetExpanded(true);
-    [RelayCommand] private void CollapseAll() => Activity.SetExpanded(false);
-
-    /// <summary>The selected turn's activity as plain text (Copy log).</summary>
-    public string ActivityText() => _selected is null ? "" : ActivityFeed.PlainText([(null, SelectedLog)]);
 
     [RelayCommand]
     private void CloseSelection()

@@ -19,7 +19,7 @@ namespace Bobar.Shots;
 ///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--theme light|dark] [--out dir]
 ///
 /// One PNG per zoom level (default 1), named &lt;run&gt;@&lt;zoom&gt;.png. --expand opens every round, finding and hindsight
-/// row first; --all copies every run, not just that one, to fill the sidebar; --range picks the
+/// row first, and the last round's activity (a discussion's first turn); --all copies every run, not just that one, to fill the sidebar; --range picks the
 /// sidebar's range (0 24 hours, 1 7 days, 2 30 days, 3 All time); --menu opens the hamburger menu and also saves it as
 /// &lt;run&gt;-menu@&lt;zoom&gt;.png. Use a tall --size (e.g. 1280x3000) to capture a long body without scrolling.
 /// </summary>
@@ -145,6 +145,8 @@ public static class Program
             foreach (var f in round.Findings) f.IsExpanded = f.CanExpand;
         }
         foreach (var row in d.Hindsight.AcceptedWrongly.Concat(d.Hindsight.RejectedWrongly)) row.IsExpanded = row.CanExpand;
+        // A review: open the last round's activity.
+        if (d.Discuss is null && d.Table.Rounds.LastOrDefault() is { } last) last.ToggleActivityCommand.Execute(null);
         // A discussion: open the first turn on its activity.
         if (d.Discuss is { } disc && disc.Rows.SelectMany(r => r.Cells).FirstOrDefault(c => c.CanOpen) is { } cell)
         {

@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Bobar.App.ViewModels"
+             x:Class="Bobar.App.Views.ActivityLog"
+             x:DataType="vm:ActivityFeed">
+  <!-- Bounded, so a long log doesn't push what's below it away; follows the end while you're there. -->
+  <Panel>
+    <ScrollViewer x:Name="Scroll" MaxHeight="460" HorizontalScrollBarVisibility="Disabled" Padding="0,0,14,0">
+      <ItemsControl ItemsSource="{Binding Entries}" />
+    </ScrollViewer>
+    <Button x:Name="JumpLatest" Content="Jump to latest ↓" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+            Margin="0,0,20,6" IsVisible="False" Click="OnJumpLatest" />
+  </Panel>
+</UserControl>

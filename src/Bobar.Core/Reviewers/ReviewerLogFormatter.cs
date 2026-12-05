@@ -5,7 +5,7 @@ namespace Bobar.Core.Reviewers;
 
 /// <summary>
 /// Turns raw reviewer.jsonl lines (Pi, Claude, fake, and BobarCode's own markers) into readable
-/// activity, for the GUI's Details modal. Line types don't overlap between Pi and Claude, so no
+/// activity, for the GUI's activity logs. Line types don't overlap between Pi and Claude, so no
 /// kind is needed. Bulky content (tool results, thinking, long tool arguments) is folded into a
 /// one-line headline plus a <see cref="ReviewerActivity.Detail"/> that the GUI shows collapsed.
 /// </summary>

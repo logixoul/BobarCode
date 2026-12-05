@@ -29,7 +29,6 @@ public partial class MainWindow : Window
         {
             if (DataContext is MainViewModel vm)
             {
-                vm.DetailsRequested += OpenDetails;
                 vm.SettingsRequested += svm => _ = new SettingsWindow { DataContext = svm }.ShowDialog(this);
                 vm.ReviewersRequested += rvm => _ = new ReviewersWindow { DataContext = rvm }.ShowDialog(this);
                 vm.PropertyChanged += (_, e) =>
@@ -50,18 +49,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnZoomKey, RoutingStrategies.Tunnel);
         DetailScroll.AddHandler(PointerWheelChangedEvent, OnZoomWheel, RoutingStrategies.Tunnel, handledEventsToo: true);
         DetailScroll.PropertyChanged += (_, e) => { if (e.Property == BoundsProperty) ApplyZoom(); };
-
-        // The discussion inspector's activity log: follow its end while you're there, else offer to jump to it.
-        ActivityScroll.DataContextChanged += (_, _) =>
-        {
-            if (_discuss is not null) _discuss.ActivityChanged -= OnActivityChanged;
-            _discuss = ActivityScroll.DataContext as DiscussViewModel;
-            if (_discuss is not null) _discuss.ActivityChanged += OnActivityChanged;
-        };
-        ActivityScroll.ScrollChanged += (_, _) => JumpLatest.IsVisible = !AtBottom(ActivityScroll);
     }
-
-    private DiscussViewModel? _discuss;
 
     /// <summary>Windows: the blurred wallpaper (Avalonia's Mica, made bare by <see cref="WallpaperBrush"/>), Windows' own
     /// Mica, or Acrylic, with the tints that suit it. macOS: vibrancy; elsewhere TransparencyBackgroundFallback paints
@@ -94,29 +82,11 @@ public partial class MainWindow : Window
         MainTint.Bind(Border.BackgroundProperty, this.GetResourceObservable(main));
     }
 
-    /// <summary>Content shorter than the viewport counts as the bottom.</summary>
-    private static bool AtBottom(ScrollViewer s) => s.Offset.Y >= s.Extent.Height - s.Viewport.Height - 4;
-
-    /// <summary>Raised right after the entries changed, before layout, so the extent is still the old one: Follow scrolls
-    /// only if you were at the bottom. Expanding an entry doesn't come through here, so it never yanks the view.</summary>
-    private void OnActivityChanged(ActivityScroll how)
-    {
-        var scroll = ActivityScroll;
-        if (how == ViewModels.ActivityScroll.Follow && !AtBottom(scroll)) return;
-        // Loaded runs after layout (so the new extent is known) but before input.
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            if (how == ViewModels.ActivityScroll.Top) scroll.ScrollToHome();
-            else scroll.ScrollToEnd();
-        }, Avalonia.Threading.DispatcherPriority.Loaded);
-    }
-
-    private void OnJumpLatest(object? sender, RoutedEventArgs e) => ActivityScroll.ScrollToEnd();
-
+    /// <summary>Copy log: the button's Tag is the <see cref="ActivityFeed"/> it copies.</summary>
     private async void OnCopyActivity(object? sender, RoutedEventArgs e)
     {
-        if (_discuss is null || Clipboard is not { } clipboard) return;
-        try { await clipboard.SetTextAsync(_discuss.ActivityText()); }
+        if ((sender as Control)?.Tag is not ActivityFeed feed || Clipboard is not { } clipboard) return;
+        try { await clipboard.SetTextAsync(feed.PlainText()); }
         catch (Exception) { } // the clipboard can be locked by another process; nothing to do but let the user retry
     }
 
@@ -199,11 +169,5 @@ public partial class MainWindow : Window
     private void OnDeleteRun(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is RunItemViewModel item && DataContext is MainViewModel vm) vm.DeleteRun(item);
-    }
-
-    private void OpenDetails(RunPaths run)
-    {
-        var w = new DetailsWindow { DataContext = new DetailsViewModel(run) };
-        _ = w.ShowDialog(this);
     }
 }

@@ -183,7 +183,7 @@
       <Setter Property="Background" Value="{DynamicResource LiveBg}" />
     </Style>
 
-    <!-- Reviewer activity logs (the Details window and the discussion inspector) -->
+    <!-- Reviewer activity logs (a review round's and a discussion turn's, under their tables) -->
     <Style Selector=":is(TextBlock).log">
       <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,Menlo,Courier New,monospace" />
       <Setter Property="FontSize" Value="12.5" />

@@ -52,9 +52,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public double? PricePerSearch { get; private set; } = new AppConfig().WebSearch.PricePerCall;
     private DateTime _configStamp = DateTime.MinValue;
 
-    /// <summary>Raised to open the Details modal for a run (the view owns windows).</summary>
-    public event Action<RunPaths>? DetailsRequested;
-
     public const double MinZoom = 0.5, MaxZoom = 3.0, ZoomStep = 0.1;
 
     /// <summary>gui.json, as loaded at launch and changed since. A tiny file, so it's written on every change.</summary>
@@ -216,8 +213,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         StatusText = "";
         SelectRun(id);
     }
-
-    public void RequestDetails(RunPaths run) => DetailsRequested?.Invoke(run);
 
     /// <summary>Raised to open the Settings modal (the view owns windows).</summary>
     public event Action<SettingsViewModel>? SettingsRequested;

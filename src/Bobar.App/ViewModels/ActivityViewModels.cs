@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Text;
-using Bobar.Core;
 using Bobar.Core.IO;
 using Bobar.Core.Reviewers;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,27 +7,35 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Bobar.App.ViewModels;
 
+/// <summary>Where an activity view should scroll after its entries change.</summary>
+public enum ActivityScroll { Follow, Top, End }
+
 /// <summary>
 /// Tails reviewer.jsonl files into entries. They are diffed by value on each refresh (the logs are append-only),
 /// so unchanged ones keep their view model and with it their expanded state.
 /// </summary>
-public sealed class ActivityFeed
+public sealed partial class ActivityFeed
 {
     private string? _stamp;
     private List<object> _keys = [];
+    private IReadOnlyList<(string? Title, string Log)> _logs = [];
+
+    /// <summary>Raised after the entries changed; the view scrolls as asked (Follow: only if it was at the bottom).</summary>
+    public event Action<ActivityScroll>? Changed;
 
     /// <summary><see cref="RoundHeader"/>s and <see cref="ActivityEntryViewModel"/>s, in order.</summary>
     public ObservableCollection<object> Entries { get; } = [];
 
-    /// <summary>Re-reads the logs if any changed; a log with a title gets a header. True when the entries changed.</summary>
-    public bool Refresh(IReadOnlyList<(string? Title, string Log)> logs, string noActivity, string noLogs)
+    /// <summary>Re-reads the logs if any changed; a log with a title gets a header. Raises <see cref="Changed"/> when the entries changed.</summary>
+    public void Refresh(IReadOnlyList<(string? Title, string Log)> logs, string noActivity, string noLogs, ActivityScroll scroll = ActivityScroll.Follow)
     {
+        _logs = logs;
         var stamp = string.Join("|", logs.Select(r =>
         {
             var f = new FileInfo(r.Log);
             return f.Exists ? $"{r.Log}:{f.Length}:{f.LastWriteTimeUtc.Ticks}" : $"{r.Log}:-";
         }));
-        if (stamp == _stamp) return false;
+        if (stamp == _stamp) return;
         _stamp = stamp;
 
         var keys = new List<object>();
@@ -50,7 +57,7 @@ public sealed class ActivityFeed
         }
         while (Entries.Count > keys.Count) Entries.RemoveAt(Entries.Count - 1);
         _keys = keys;
-        return true;
+        Changed?.Invoke(scroll);
     }
 
     /// <summary>Forgets everything, e.g. before showing another log.</summary>
@@ -58,57 +65,28 @@ public sealed class ActivityFeed
     {
         _stamp = null;
         _keys = [];
+        _logs = [];
         Entries.Clear();
     }
 
-    public void SetExpanded(bool value)
+    [RelayCommand] private void ExpandAll() => SetExpanded(true);
+    [RelayCommand] private void CollapseAll() => SetExpanded(false);
+
+    private void SetExpanded(bool value)
     {
         foreach (var e in Entries.OfType<ActivityEntryViewModel>().Where(e => e.CanExpand)) e.IsExpanded = value;
     }
 
-    /// <summary>The logs as plain text with details expanded, for the clipboard.</summary>
-    public static string PlainText(IEnumerable<(string? Title, string Log)> logs)
+    /// <summary>The logs shown, as plain text with details expanded, for the clipboard (Copy log).</summary>
+    public string PlainText()
     {
         var sb = new StringBuilder();
-        foreach (var r in logs)
+        foreach (var r in _logs)
         {
             if (r.Title is not null) sb.Append($"═══════════ {r.Title} ═══════════\n");
             sb.Append(ReviewerLogFormatter.Render(RunFiles.ReadShared(r.Log) ?? "")).Append('\n');
         }
         return sb.ToString();
-    }
-}
-
-/// <summary>The Details modal: reviewer activity per round, from reviewer.jsonl, tailing live.</summary>
-public sealed partial class DetailsViewModel(RunPaths run) : ObservableObject
-{
-    private readonly ActivityFeed _feed = new();
-
-    public string Title => $"Reviewer activity · {run.RunId}";
-
-    public ObservableCollection<object> Entries => _feed.Entries;
-
-    /// <summary>True when the entries changed.</summary>
-    public bool Refresh() => _feed.Refresh(Logs(), "(no reviewer activity yet)", "(no rounds yet)");
-
-    /// <summary>Everything, as plain text with details expanded, for the clipboard.</summary>
-    public string PlainText() => ActivityFeed.PlainText(Logs());
-
-    [RelayCommand] private void ExpandAll() => _feed.SetExpanded(true);
-    [RelayCommand] private void CollapseAll() => _feed.SetExpanded(false);
-
-    /// <summary>Each round's reviewer.jsonl; in a discussion, one per participant (round-k/&lt;shorthand&gt;/reviewer.jsonl).</summary>
-    private List<(string? Title, string Log)> Logs()
-    {
-        var logs = new List<(string?, string)>();
-        foreach (var r in Enumerable.Range(1, 1000).Select(run.Round).TakeWhile(r => Directory.Exists(r.Dir)))
-        {
-            var discussers = Directory.EnumerateDirectories(r.Dir).Select(Path.GetFileName).OfType<string>()
-                .Where(sh => File.Exists(r.Discusser(sh).ReviewerLog)).Order(StringComparer.OrdinalIgnoreCase).ToList();
-            if (discussers.Count == 0) logs.Add(($"Round {r.Number}", r.ReviewerLog));
-            else logs.AddRange(discussers.Select(sh => ((string?)$"Round {r.Number} · {sh}", r.Discusser(sh).ReviewerLog)));
-        }
-        return logs;
     }
 }
 

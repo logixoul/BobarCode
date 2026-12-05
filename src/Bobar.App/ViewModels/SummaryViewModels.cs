@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Bobar.Core.Model;
 using Bobar.Core.State;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Bobar.App.ViewModels;
 
@@ -101,7 +102,7 @@ public sealed partial class HindsightViewModel : ObservableObject
 }
 
 /// <summary>One round of the Summary table. Updated in place each refresh, so expansion and focus survive.</summary>
-public sealed partial class RoundRowViewModel(int number) : ObservableObject
+public sealed partial class RoundRowViewModel(int number, Action<RoundRowViewModel> toggleActivity) : ObservableObject
 {
     public int Number { get; } = number;
     public string NumberText { get; } = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -115,9 +116,14 @@ public sealed partial class RoundRowViewModel(int number) : ObservableObject
     [ObservableProperty] public partial string Cost { get; set; } = "";
     [ObservableProperty] public partial bool IsLive { get; set; }
     [ObservableProperty] public partial bool IsExpanded { get; set; }
+    /// <summary>This round's reviewer activity is the one shown below the table.</summary>
+    [ObservableProperty] public partial bool IsActivityOpen { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanExpand))] public partial IReadOnlyList<FindingViewModel> Findings { get; set; } = [];
 
     public bool CanExpand => Findings.Count > 0;
+
+    [RelayCommand]
+    private void ToggleActivity() => toggleActivity(this);
 
     public void Update(RoundRow r)
     {
@@ -140,7 +146,8 @@ public sealed partial class RoundRowViewModel(int number) : ObservableObject
 }
 
 /// <summary>The Summary tab's table: rounds, the decisions row, totals and the outcome.</summary>
-public sealed partial class SummaryTableViewModel : ObservableObject
+/// <param name="toggleActivity">A round's Activity button: show or hide its reviewer activity below the table.</param>
+public sealed partial class SummaryTableViewModel(Action<RoundRowViewModel> toggleActivity) : ObservableObject
 {
     public ObservableCollection<RoundRowViewModel> Rounds { get; } = [];
 
@@ -166,7 +173,7 @@ public sealed partial class SummaryTableViewModel : ObservableObject
             if (i >= Rounds.Count || Rounds[i].Number != m.Rounds[i].Number)
             {
                 while (Rounds.Count > i) Rounds.RemoveAt(Rounds.Count - 1);
-                Rounds.Add(new RoundRowViewModel(m.Rounds[i].Number));
+                Rounds.Add(new RoundRowViewModel(m.Rounds[i].Number, toggleActivity));
             }
             Rounds[i].Update(m.Rounds[i]);
         }
