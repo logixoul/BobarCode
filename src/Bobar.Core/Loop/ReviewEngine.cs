@@ -728,7 +728,6 @@ public sealed partial class ReviewEngine(EngineOptions options)
             if (fresh) stream.BeginAttempt();
             return c with { FirstFindingNumber = stream.MaxNumber + 1 };
         }
-        Func<CancellationToken, Task<ReviewerResult>> Attempt(ReviewerCall c) => t => reviewer.RunAsync(Prepare(c, c.ResumeSessionId is null), t);
         var timeout = TimeSpan.FromMinutes(ctx.Config.ReviewerTimeoutMinutes);
         var sw = Stopwatch.StartNew();
         // A streaming reviewer's review is what it reported, once it says DONE. Without DONE: a findings
@@ -750,12 +749,10 @@ public sealed partial class ReviewEngine(EngineOptions options)
                 ? $"your final message was not `DONE`, so your review may be unfinished (you reported {Summary.Plural(stream.Count, "finding")})"
                 : "your final message was neither `DONE` (after reporting your findings with report_finding) nor a {\"findings\": [...]} object"]);
         }
-        var (res, raw, usage, searches, duration, repaired) = await CallChecked(ctx, k, null, call, rp.Prompt, FreshPrompt, Attempt, Check,
-            (prev, error) =>
-            {
-                var repairPrompt = stream is null ? PromptBuilder.Repair(error) : PromptBuilder.RepairStreaming(error);
-                return c => reviewer.RepairAsync(prev with { Call = Prepare(prev.Call, fresh: false) }, repairPrompt, c);
-            }, timeout, ct);
+        var (res, raw, usage, searches, duration, repaired) = await CallChecked(ctx, null, call, rp.Prompt, FreshPrompt,
+            (c, t) => reviewer.RunAsync(Prepare(c, c.ResumeSessionId is null), t), Check,
+            (prev, error, t) => reviewer.RepairAsync(prev with { Call = Prepare(prev.Call, fresh: false) },
+                stream is null ? PromptBuilder.Repair(error) : PromptBuilder.RepairStreaming(error), t), timeout, ct);
         var (origins, withdrawn) = LoopRules.Classify(raw.Select(f => f.PreviousId).ToList(), rejectedLast);
         var review = new ReviewFile
         {
@@ -815,10 +812,11 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// with the full prompt; then <paramref name="check"/>, with one repair turn if it fails. Usage, searches and time add up
     /// over all attempts.</summary>
     /// <param name="discusser">In a discussion: whose call it is (its events are then discusser_*).</param>
-    private async Task<Checked<T>> CallChecked<T>(Ctx ctx, int k, string? discusser, ReviewerCall call, string promptPath, Func<string> freshPrompt,
-        Func<ReviewerCall, Func<CancellationToken, Task<ReviewerResult>>> attempt, Func<ReviewerResult, Validated<T>> check,
-        Func<ReviewerResult, string, Func<CancellationToken, Task<ReviewerResult>>> repair, TimeSpan timeout, CancellationToken ct)
+    private async Task<Checked<T>> CallChecked<T>(Ctx ctx, string? discusser, ReviewerCall call, string promptPath, Func<string> freshPrompt,
+        Func<ReviewerCall, CancellationToken, Task<ReviewerResult>> attempt, Func<ReviewerResult, Validated<T>> check,
+        Func<ReviewerResult, string, CancellationToken, Task<ReviewerResult>> repair, TimeSpan timeout, CancellationToken ct)
     {
+        var k = call.Round;
         var usage = new TokenUsage();
         var searches = 0;
         var duration = TimeSpan.Zero;
@@ -826,7 +824,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var first = Stopwatch.StartNew();
         try
         {
-            res = await CallWithRetry(ctx, k, attempt(call), timeout, ct, discusser);
+            res = await CallWithRetry(ctx, k, t => attempt(call, t), timeout, ct, discusser);
         }
         catch (ReviewerException ex) when (call.ResumeSessionId is not null && !ex.TimedOut && !ex.Final)
         {
@@ -840,7 +838,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
                 : new DiscusserRetry { T = Now, Round = k, Discusser = discusser, Reason = ex.Message, Fresh = true });
             call = call with { Prompt = freshPrompt(), ResumeSessionId = null };
             RunFiles.WriteText(promptPath, call.Prompt, ctx.Redactor);
-            res = await CallWithRetry(ctx, k, attempt(call), timeout, ct, discusser);
+            res = await CallWithRetry(ctx, k, t => attempt(call, t), timeout, ct, discusser);
         }
         usage += res.Usage;
         searches += res.WebSearches;
@@ -852,7 +850,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             ctx.Append(discusser is null
                 ? new ReviewerRepair { T = Now, Round = k, Error = v.ErrorText }
                 : new DiscusserRepair { T = Now, Round = k, Discusser = discusser, Error = v.ErrorText });
-            res = await CallWithRetry(ctx, k, repair(res, v.ErrorText), timeout, ct, discusser);
+            res = await CallWithRetry(ctx, k, t => repair(res, v.ErrorText, t), timeout, ct, discusser);
             usage += res.Usage;
             searches += res.WebSearches;
             duration += res.Duration;
