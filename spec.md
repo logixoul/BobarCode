@@ -436,7 +436,7 @@ Reviewer and author disagree on 1 finding. Waiting for your decision…
 You decided: fix 1. Ending review session.
 ```
 
-- The line for a step in progress carries a live "…" with the elapsed time and the time since the last reviewer activity. That is how a stuck model shows up.
+- The line for a step in progress carries a live "…" with the elapsed time. The GUI's round table also shows the time since the last reviewer activity ("Reviewing… last activity Ns ago"). That is how a stuck model shows up.
 - "(and is now acting on them…)" stays on until the next event arrives.
 
 ## 11. GUI (`bobar.exe`)

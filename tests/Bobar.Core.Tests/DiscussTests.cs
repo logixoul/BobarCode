@@ -131,7 +131,7 @@ public class DiscussTests
         Assert.Equal(8, State(env, r).Hindsight!.Usefulness);
         Assert.Equal(8, RunFiles.ReadJson(run.Hindsight, BobarJson.Compact.DiscussHindsightFile)!.Score);
 
-        var feed = string.Join("\n", Summary.Lines(State(env, r)).Select(l => l.Text));
+        var feed = string.Join("\n", Summary.Lines(State(env, r)));
         Assert.Contains("Round 1 of 4: a, b, c answering…", feed);
         Assert.Contains("a revised its solution (3 messages: b, zed, a).", feed);
         Assert.Contains("The author asked you 1 question.", feed);
@@ -226,7 +226,7 @@ public class DiscussTests
         var c2 = File.ReadAllText(env.Run(r).Round(2).Discusser("c").Prompt);
         Assert.Contains("### b's solution (round 1)", c2);
         Assert.DoesNotContain("a's solution", c2);
-        Assert.Contains("b dropped out in round 2", string.Join("\n", Summary.Lines(s).Select(l => l.Text)));
+        Assert.Contains("b dropped out in round 2", string.Join("\n", Summary.Lines(s)));
 
         // Every turn that ran opens in the GUI (a dropped one shows its activity); a participant who never ran in a round doesn't.
         var table = DiscussTableModel.Build(s, DateTimeOffset.Now);

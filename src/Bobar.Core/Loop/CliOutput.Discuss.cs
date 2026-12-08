@@ -109,7 +109,7 @@ public static partial class CliOutput
     public static string DiscussHindsightCommand(string runId)
         => $"```\n{Cli} review hindsight {runId} --input - <<'EOF'\n{{\"score\": <1-10>,\n \"reason\": \"...\",\n \"notes\": \"...\"}}\nEOF\n```\n";
 
-    private static string Feed(RunState s) => string.Join("\n", Summary.Lines(s).Select(l => l.ToString()));
+    private static string Feed(RunState s, DateTimeOffset? now = null) => string.Join("\n", Summary.Lines(s, now));
 
     private static string Shorten(string? s)
     {

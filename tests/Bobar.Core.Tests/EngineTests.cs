@@ -477,7 +477,7 @@ public class EngineTests
         var s = State(env, r1);
         Assert.Equal(Outcome.Decided, s.Finished!.Outcome);
         Assert.Equal(1, s.Decisions!.Fix);
-        Assert.Contains("You decided: fix 1, dismiss 1. Ending review session.", Summary.Lines(s).Select(l => l.Text));
+        Assert.Contains("You decided: fix 1, dismiss 1. Ending review session.", Summary.Lines(s));
 
         // Calling wait again just reprints the decisions.
         Assert.Equal("decided", (await env.Engine.WaitAsync(r1.RunId!, CancellationToken.None)).Status);

@@ -114,7 +114,7 @@ public static partial class CliOutput
     {
         var f = s.Finished!;
         var round = s.CurrentRound?.Number;
-        var feed = string.Join("\n", Summary.Lines(s).Select(l => l.ToString()));
+        var feed = Feed(s);
         if (s.IsExplore) return ExploreFinished(s, extra, feed);
         if (s.IsDiscuss) return DiscussFinished(s, extra, feed);
         var (status, title, exit) = f.Outcome switch
@@ -203,7 +203,7 @@ public static partial class CliOutput
     public static CommandResult Running(RunState s, bool liveHolder)
     {
         var k = s.IsDiscuss ? s.CurrentDiscussRound?.Number : s.CurrentRound?.Number;
-        var feed = string.Join("\n", Summary.Lines(s, DateTimeOffset.Now).Select(l => l.ToString()));
+        var feed = Feed(s, DateTimeOffset.Now);
         var note = liveHolder
             ? "A bobar-cli process is working on it."
             : $"No bobar-cli process is working on it: the process was probably killed. `{Cli} review cancel {s.RunId}` ends the run.";

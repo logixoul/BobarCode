@@ -3,20 +3,13 @@ using Bobar.Core.Model;
 
 namespace Bobar.Core.State;
 
-/// <summary>One line of the summary feed: text, plus a right-hand detail (time, cost).</summary>
-public sealed record SummaryLine(string Text, string? Detail = null, bool InProgress = false)
-{
-    public override string ToString() => Detail is null ? Text : $"{Text}   {Detail}";
-}
-
 /// <summary>§10: turns a run's state into the human-readable feed. Pure.</summary>
 public static class Summary
 {
     /// <param name="now">When given, in-progress lines carry a live elapsed time.</param>
-    /// <param name="lastActivity">Last reviewer activity (e.g. reviewer.jsonl's mtime), for spotting a stuck model.</param>
-    public static List<SummaryLine> Lines(RunState s, DateTimeOffset? now = null, DateTimeOffset? lastActivity = null)
+    public static List<string> Lines(RunState s, DateTimeOffset? now = null)
     {
-        var lines = new List<SummaryLine>();
+        var lines = new List<string>();
         var started = s.Started;
         var reviewerName = started is null ? "the reviewer" : $"{started.Reviewer} ({started.ReviewerConfig.ModelShort})";
         var finished = s.Finished is not null;
@@ -34,30 +27,30 @@ public static class Summary
                         : "Sending the author's response to the reviewer and requesting re-review…";
                     var round = s.Rounds.FirstOrDefault(r => r.Number == e.Round);
                     var pending = round?.Review is null && !finished;
-                    lines.Add(new SummaryLine(text, pending ? Live(e.T, now, lastActivity) : null, pending));
+                    lines.Add(Line(text, pending ? Live(e.T, now) : null));
                     break;
                 }
                 case ReviewerRetry { Fresh: true } e:
-                    lines.Add(new SummaryLine($"Reviewer call in the resumed session failed ({Shorten(e.Reason)}); trying a fresh session…"));
+                    lines.Add(Line($"Reviewer call in the resumed session failed ({Shorten(e.Reason)}); trying a fresh session…"));
                     break;
                 case ReviewerRetry e:
-                    lines.Add(new SummaryLine($"Reviewer call failed ({Shorten(e.Reason)}); retrying in {Duration(TimeSpan.FromSeconds(e.DelaySeconds))}…"));
+                    lines.Add(Line($"Reviewer call failed ({Shorten(e.Reason)}); retrying in {Duration(TimeSpan.FromSeconds(e.DelaySeconds))}…"));
                     break;
                 case ReviewerRepair e:
-                    lines.Add(new SummaryLine($"Reviewer output was invalid ({Shorten(e.Error)}); asking it to correct it…"));
+                    lines.Add(Line($"Reviewer output was invalid ({Shorten(e.Error)}); asking it to correct it…"));
                     break;
                 case ReviewReceived e:
-                    lines.Add(new SummaryLine(ReviewText(e, s.IsExplore ? "Explorer" : "Reviewer"), $"{Duration(TimeSpan.FromMilliseconds(e.DurationMs))} · {Cost(e.CostUsd, started)}"));
+                    lines.Add(Line(ReviewText(e, s.IsExplore ? "Explorer" : "Reviewer"), $"{Duration(TimeSpan.FromMilliseconds(e.DurationMs))} · {Cost(e.CostUsd, started)}"));
                     break;
                 case AuthorResponded e when s.IsExplore:
-                    lines.Add(new SummaryLine($"Author accepted {(e.Fix.Total == 0 ? "none" : CountsText(e.Fix))}; rejected {(e.Rejected == 0 ? "none" : e.Rejected.ToString(CultureInfo.InvariantCulture))}."));
+                    lines.Add(Line($"Author accepted {(e.Fix.Total == 0 ? "none" : CountsText(e.Fix))}; rejected {(e.Rejected == 0 ? "none" : e.Rejected.ToString(CultureInfo.InvariantCulture))}."));
                     break;
                 case AuthorResponded e:
                 {
                     var fix = e.Fix.Total == 0 ? "none" : CountsText(e.Fix);
                     var rej = e.Rejected == 0 ? "none" : e.Rejected.ToString(CultureInfo.InvariantCulture);
                     var acting = isLast && !finished && now is not null; // live views only
-                    lines.Add(new SummaryLine($"Author will fix {fix}; rejects {rej}{(acting ? " (and is now acting on them…)" : ".")}", null, acting));
+                    lines.Add(Line($"Author will fix {fix}; rejects {rej}{(acting ? " (and is now acting on them…)" : ".")}"));
                     break;
                 }
                 case AwaitingDecisions e:
@@ -67,7 +60,7 @@ public static class Summary
                         ? $"Reviewer and author disagree on {Plural(n, "finding")}. Waiting for your decision…"
                         : $"Round cap ({s.MaxRounds}) reached with {Plural(n, "rejected finding")}. Waiting for your decision…";
                     var pending = s.Decisions is null && !finished;
-                    lines.Add(new SummaryLine(text, pending ? Live(e.T, now, null) : null, pending));
+                    lines.Add(Line(text, pending ? Live(e.T, now) : null));
                     break;
                 }
                 case DecisionsSubmitted e:
@@ -75,66 +68,66 @@ public static class Summary
                     var parts = new List<string>();
                     if (e.Fix > 0) parts.Add($"fix {e.Fix}");
                     if (e.Dismiss > 0) parts.Add($"dismiss {e.Dismiss}");
-                    lines.Add(new SummaryLine($"You decided: {(parts.Count == 0 ? "nothing" : string.Join(", ", parts))}. Ending review session."));
+                    lines.Add(Line($"You decided: {(parts.Count == 0 ? "nothing" : string.Join(", ", parts))}. Ending review session."));
                     break;
                 }
                 case DiscussRoundStarted e:
                 {
                     var round = s.DiscussRounds.FirstOrDefault(r => r.Number == e.Round);
                     var pending = !finished && round is not null && round.Live.Any(sh => !round.Replies.ContainsKey(sh) && round.Dropped.All(d => d.Discusser != sh));
-                    lines.Add(new SummaryLine($"Round {e.Round} of {s.MaxRounds}: {string.Join(", ", e.Live)} {(e.Round == 1 ? "answering" : "revising")}…", pending ? Live(e.T, now, lastActivity) : null, pending));
+                    lines.Add(Line($"Round {e.Round} of {s.MaxRounds}: {string.Join(", ", e.Live)} {(e.Round == 1 ? "answering" : "revising")}…", pending ? Live(e.T, now) : null));
                     break;
                 }
                 case DiscusserRetry { Fresh: true } e:
-                    lines.Add(new SummaryLine($"{e.Discusser}: the call in its resumed session failed ({Shorten(e.Reason)}); trying a fresh session…"));
+                    lines.Add(Line($"{e.Discusser}: the call in its resumed session failed ({Shorten(e.Reason)}); trying a fresh session…"));
                     break;
                 case DiscusserRetry e:
-                    lines.Add(new SummaryLine($"{e.Discusser}: call failed ({Shorten(e.Reason)}); retrying in {Duration(TimeSpan.FromSeconds(e.DelaySeconds))}…"));
+                    lines.Add(Line($"{e.Discusser}: call failed ({Shorten(e.Reason)}); retrying in {Duration(TimeSpan.FromSeconds(e.DelaySeconds))}…"));
                     break;
                 case DiscusserRepair e:
-                    lines.Add(new SummaryLine($"{e.Discusser}: output was invalid ({Shorten(e.Error)}); asking it to correct it…"));
+                    lines.Add(Line($"{e.Discusser}: output was invalid ({Shorten(e.Error)}); asking it to correct it…"));
                     break;
                 case DiscusserReplied e:
                 {
                     var what = e.Round == 1 ? "wrote its solution" : "revised its solution";
                     var msgs = e.MessagesTo.Count == 0 ? "" : $" ({Plural(e.MessagesTo.Count, "message")}: {string.Join(", ", e.MessagesTo)})";
                     var cfg = started?.Discussers.FirstOrDefault(d => d.Shorthand == e.Discusser)?.Config;
-                    lines.Add(new SummaryLine($"{e.Discusser} {what}{msgs}.", $"{Duration(TimeSpan.FromMilliseconds(e.DurationMs))} · {Cost(e.CostUsd, cfg)}"));
+                    lines.Add(Line($"{e.Discusser} {what}{msgs}.", $"{Duration(TimeSpan.FromMilliseconds(e.DurationMs))} · {Cost(e.CostUsd, cfg)}"));
                     break;
                 }
                 case DiscusserDropped e:
-                    lines.Add(new SummaryLine($"{e.Discusser} dropped out in round {e.Round}: {Shorten(e.Reason)}"));
+                    lines.Add(Line($"{e.Discusser} dropped out in round {e.Round}: {Shorten(e.Reason)}"));
                     break;
                 case DiscussionEnded e:
                 {
                     var pending = !finished && s.Questions is null;
-                    lines.Add(new SummaryLine(e.Early
+                    lines.Add(Line(e.Early
                         ? $"Discussion ended early, after round {e.Round}: fewer than two participants left. Waiting for the author's report…"
-                        : $"Discussion ended after round {e.Round}. Waiting for the author's report…", pending ? Live(e.T, now, null) : null, pending));
+                        : $"Discussion ended after round {e.Round}. Waiting for the author's report…", pending ? Live(e.T, now) : null));
                     break;
                 }
                 case QuestionsAsked e:
                 {
                     var pending = !finished && s.Answers is null;
-                    lines.Add(new SummaryLine($"The author asked you {Plural(e.Count, "question")}. Waiting for your answers…", pending ? Live(e.T, now, null) : null, pending));
+                    lines.Add(Line($"The author asked you {Plural(e.Count, "question")}. Waiting for your answers…", pending ? Live(e.T, now) : null));
                     break;
                 }
                 case AnswersSubmitted e:
                 {
                     var pending = !finished;
-                    lines.Add(new SummaryLine($"You answered {Plural(e.Count, "question")}. Waiting for the author's report…", pending ? Live(e.T, now, null) : null, pending));
+                    lines.Add(Line($"You answered {Plural(e.Count, "question")}. Waiting for the author's report…", pending ? Live(e.T, now) : null));
                     break;
                 }
                 case RunFinished e:
                     switch (e.Outcome)
                     {
-                        case Outcome.Reported: lines.Add(new SummaryLine("The author sent its report. Done.")); break;
-                        case Outcome.Explored: lines.Add(new SummaryLine($"{Capitalize(e.Message)}. Done.")); break;
-                        case Outcome.Clean when s.IsExplore: lines.Add(new SummaryLine("Nothing to report. Done.")); break;
-                        case Outcome.Clean: lines.Add(new SummaryLine("The review is clean. Done.")); break;
-                        case Outcome.Cap: lines.Add(new SummaryLine($"Round cap ({s.MaxRounds}) reached; the author's last fixes were not re-reviewed. Done.")); break;
-                        case Outcome.Cancelled: lines.Add(new SummaryLine(string.IsNullOrWhiteSpace(e.Message) ? "Cancelled." : $"Cancelled: {e.Message}")); break;
-                        case Outcome.Error: lines.Add(new SummaryLine($"Error: {e.Message}")); break;
+                        case Outcome.Reported: lines.Add(Line("The author sent its report. Done.")); break;
+                        case Outcome.Explored: lines.Add(Line($"{Capitalize(e.Message)}. Done.")); break;
+                        case Outcome.Clean when s.IsExplore: lines.Add(Line("Nothing to report. Done.")); break;
+                        case Outcome.Clean: lines.Add(Line("The review is clean. Done.")); break;
+                        case Outcome.Cap: lines.Add(Line($"Round cap ({s.MaxRounds}) reached; the author's last fixes were not re-reviewed. Done.")); break;
+                        case Outcome.Cancelled: lines.Add(Line(string.IsNullOrWhiteSpace(e.Message) ? "Cancelled." : $"Cancelled: {e.Message}")); break;
+                        case Outcome.Error: lines.Add(Line($"Error: {e.Message}")); break;
                     }
                     break;
             }
@@ -187,13 +180,10 @@ public static class Summary
         return "$" + usd.Value.ToString(usd.Value >= 1 ? "0.00" : "0.000", CultureInfo.InvariantCulture);
     }
 
-    private static string? Live(DateTimeOffset since, DateTimeOffset? now, DateTimeOffset? lastActivity)
-    {
-        if (now is null) return null;
-        var text = Duration(now.Value - since);
-        if (lastActivity is { } la && la >= since) text += $" · last activity {Ago(now.Value - la)} ago";
-        return text;
-    }
+    /// <summary>A feed line: text, plus a right-hand detail (time, cost).</summary>
+    private static string Line(string text, string? detail = null) => detail is null ? text : $"{text}   {detail}";
+
+    private static string? Live(DateTimeOffset since, DateTimeOffset? now) => now is null ? null : Duration(now.Value - since);
 
     public static string Ago(TimeSpan t)
     {

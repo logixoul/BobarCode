@@ -1113,7 +1113,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
                 EventLog.Append(Run, ev, Redactor);
                 State = RunReader.LoadState(Run);
                 var lines = Summary.Lines(State);
-                for (; _printed < lines.Count; _printed++) _e.o.Progress.WriteLine(lines[_printed].ToString());
+                for (; _printed < lines.Count; _printed++) _e.o.Progress.WriteLine(lines[_printed]);
                 _e.o.Progress.Flush();
             }
         }

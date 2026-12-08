@@ -243,7 +243,7 @@ public class SummaryTests
             new DecisionsSubmitted { T = T0, Fix = 1 },
             new RunFinished { T = T0, Outcome = Outcome.Decided },
         };
-        var text = string.Join("\n", Summary.Lines(RunState.Fold("x", events)).Select(l => l.ToString()));
+        var text = string.Join("\n", Summary.Lines(RunState.Fold("x", events)));
         Assert.Equal("""
             Requesting review from ds (DeepSeek-V4.1-Flash-ultra)…
             Reviewer returned 6 findings: 1 bug, 2 risk, 1 design, 2 nit.   1m48s · $0.004
@@ -436,15 +436,14 @@ public class SummaryTests
             Received(1, 1000, 0, 0, (Severity.Nit, FindingOrigin.New)),
             new AuthorResponded { T = T0, Round = 1, Fix = new SeverityCounts { Nit = 1 } },
         };
-        var lines = Summary.Lines(RunState.Fold("x", events), T0.AddSeconds(75), T0.AddSeconds(70));
-        Assert.Equal("Reviewer returned 1 finding: 1 nit.   0m01s · subscription", lines[1].ToString());
-        Assert.Equal("Author will fix 1 nit; rejects none (and is now acting on them…)", lines[2].Text);
+        var lines = Summary.Lines(RunState.Fold("x", events), T0.AddSeconds(75));
+        Assert.Equal("Reviewer returned 1 finding: 1 nit.   0m01s · subscription", lines[1]);
+        Assert.Equal("Author will fix 1 nit; rejects none (and is now acting on them…)", lines[2]);
 
         events.Add(new ReviewRequested { T = T0.AddSeconds(10), Round = 2 });
-        lines = Summary.Lines(RunState.Fold("x", events), T0.AddSeconds(75), T0.AddSeconds(70));
-        Assert.Equal("Author will fix 1 nit; rejects none.", lines[2].Text);
-        Assert.True(lines[3].InProgress);
-        Assert.Equal("1m05s · last activity 5s ago", lines[3].Detail);
+        lines = Summary.Lines(RunState.Fold("x", events), T0.AddSeconds(75));
+        Assert.Equal("Author will fix 1 nit; rejects none.", lines[2]);
+        Assert.Equal("Sending the author's response to the reviewer and requesting re-review…   1m05s", lines[3]);
     }
 
     [Fact]

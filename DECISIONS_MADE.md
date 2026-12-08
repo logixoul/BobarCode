@@ -47,7 +47,7 @@ Judgement calls made while building BobarCode from `spec.md`, per milestone: the
 - Wording for lines the spec doesn't show: retry ("Reviewer call failed (…); retrying in 1m00s…"), repair, cap ("Round cap (5) reached …"), clean ("The review is clean. Done."), cancelled, error.
 - **Cost display:** `$0.004` (three decimals under $1, two above), "cost unknown" when the price is missing, and "subscription" for Claude reviewers.
 - **"(and is now acting on them…)" is shown only in live views** (the GUI), while `author_responded` is the latest event. In the CLI's static stderr feed it made deadlock rounds read oddly.
-- The live detail of an in-progress line is "elapsed · last activity Ns ago". Last activity comes from the caller (the GUI uses `reviewer.jsonl`'s modification time).
+- The live detail of an in-progress line is the elapsed time. Last activity (`reviewer.jsonl`'s modification time) shows only in the GUI's round table (`SummaryTable`), not in this feed.
 
 **Fake reviewer**
 - **`--reviewer fake` is always available** (unless the config defines a reviewer named `fake`). Its script comes from the file named by **`BOBAR_FAKE_SCRIPT`**: `{"1": [{"output": {...}}, {"fail": "...", "transient": true}, {"hang": true}], "2": [...]}`, where each call in a round consumes the next step. Without a script (or for rounds the script doesn't cover) it uses a default: round 1 raises two sample findings (a bug on the first changed file, and a nit), later rounds maintain everything rejected in the previous round. That's enough to try fix → clean and reject → deadlock → decisions by hand.
