@@ -186,7 +186,7 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
     private void RefreshActivity(ActivityScroll scroll)
     {
         if (_selected is null) return;
-        Activity.Refresh([(null, SelectedLog)], IsLive ? "Waiting for activity…" : "(no activity was logged)", "", scroll);
+        Activity.Refresh(SelectedLog, IsLive ? "Waiting for activity…" : "(no activity was logged)", scroll);
     }
 
     [RelayCommand]

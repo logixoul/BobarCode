@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Text;
 using Bobar.Core.IO;
 using Bobar.Core.Reviewers;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -11,61 +10,44 @@ namespace Bobar.App.ViewModels;
 public enum ActivityScroll { Follow, Top, End }
 
 /// <summary>
-/// Tails reviewer.jsonl files into entries. They are diffed by value on each refresh (the logs are append-only),
+/// Tails a reviewer.jsonl into entries. They are diffed by value on each refresh (the log is append-only),
 /// so unchanged ones keep their view model and with it their expanded state.
 /// </summary>
 public sealed partial class ActivityFeed
 {
-    private string? _stamp;
-    private List<object> _keys = [];
-    private IReadOnlyList<(string? Title, string Log)> _logs = [];
+    private string? _log, _stamp;
 
     /// <summary>Raised after the entries changed; the view scrolls as asked (Follow: only if it was at the bottom).</summary>
     public event Action<ActivityScroll>? Changed;
 
-    /// <summary><see cref="RoundHeader"/>s and <see cref="ActivityEntryViewModel"/>s, in order.</summary>
-    public ObservableCollection<object> Entries { get; } = [];
+    public ObservableCollection<ActivityEntryViewModel> Entries { get; } = [];
 
-    /// <summary>Re-reads the logs if any changed; a log with a title gets a header. Raises <see cref="Changed"/> when the entries changed.</summary>
-    public void Refresh(IReadOnlyList<(string? Title, string Log)> logs, string noActivity, string noLogs, ActivityScroll scroll = ActivityScroll.Follow)
+    /// <summary>Re-reads the log if it changed. Raises <see cref="Changed"/> when the entries changed.</summary>
+    public void Refresh(string log, string noActivity, ActivityScroll scroll = ActivityScroll.Follow)
     {
-        _logs = logs;
-        var stamp = string.Join("|", logs.Select(r =>
-        {
-            var f = new FileInfo(r.Log);
-            return f.Exists ? $"{r.Log}:{f.Length}:{f.LastWriteTimeUtc.Ticks}" : $"{r.Log}:-";
-        }));
+        _log = log;
+        var f = new FileInfo(log);
+        var stamp = f.Exists ? $"{log}:{f.Length}:{f.LastWriteTimeUtc.Ticks}" : $"{log}:-";
         if (stamp == _stamp) return;
         _stamp = stamp;
 
-        var keys = new List<object>();
-        foreach (var r in logs)
-        {
-            if (r.Title is not null) keys.Add(new RoundHeader(r.Title));
-            var text = RunFiles.ReadShared(r.Log);
-            if (string.IsNullOrEmpty(text)) keys.Add(new ReviewerActivity(ActivityKind.Info, noActivity));
-            else keys.AddRange(ReviewerLogFormatter.Parse(text));
-        }
-        if (logs.Count == 0) keys.Add(new ReviewerActivity(ActivityKind.Info, noLogs));
-
+        var text = RunFiles.ReadShared(log);
+        List<ReviewerActivity> keys = string.IsNullOrEmpty(text) ? [new(ActivityKind.Info, noActivity)] : [.. ReviewerLogFormatter.Parse(text)];
         for (var i = 0; i < keys.Count; i++)
         {
-            if (i < _keys.Count && Equals(_keys[i], keys[i])) continue;
-            var item = keys[i] is ReviewerActivity a ? new ActivityEntryViewModel(a) : keys[i];
+            if (i < Entries.Count && Equals(Entries[i].Activity, keys[i])) continue;
+            var item = new ActivityEntryViewModel(keys[i]);
             if (i < Entries.Count) Entries[i] = item;
             else Entries.Add(item);
         }
         while (Entries.Count > keys.Count) Entries.RemoveAt(Entries.Count - 1);
-        _keys = keys;
         Changed?.Invoke(scroll);
     }
 
     /// <summary>Forgets everything, e.g. before showing another log.</summary>
     public void Clear()
     {
-        _stamp = null;
-        _keys = [];
-        _logs = [];
+        _log = _stamp = null;
         Entries.Clear();
     }
 
@@ -74,27 +56,17 @@ public sealed partial class ActivityFeed
 
     private void SetExpanded(bool value)
     {
-        foreach (var e in Entries.OfType<ActivityEntryViewModel>().Where(e => e.CanExpand)) e.IsExpanded = value;
+        foreach (var e in Entries.Where(e => e.CanExpand)) e.IsExpanded = value;
     }
 
-    /// <summary>The logs shown, as plain text with details expanded, for the clipboard (Copy log).</summary>
-    public string PlainText()
-    {
-        var sb = new StringBuilder();
-        foreach (var r in _logs)
-        {
-            if (r.Title is not null) sb.Append($"═══════════ {r.Title} ═══════════\n");
-            sb.Append(ReviewerLogFormatter.Render(RunFiles.ReadShared(r.Log) ?? "")).Append('\n');
-        }
-        return sb.ToString();
-    }
+    /// <summary>The log shown, as plain text with details expanded, for the clipboard (Copy log).</summary>
+    public string PlainText() => _log is null ? "" : ReviewerLogFormatter.Render(RunFiles.ReadShared(_log) ?? "") + '\n';
 }
-
-public sealed record RoundHeader(string Title);
 
 /// <summary>One activity line; when it has a detail, a click on it shows or hides that detail.</summary>
 public sealed partial class ActivityEntryViewModel(ReviewerActivity a) : ObservableObject
 {
+    internal ReviewerActivity Activity => a;
     public string Text => a.Text;
     public string? Detail => a.Detail;
     public bool CanExpand => a.Detail is not null;

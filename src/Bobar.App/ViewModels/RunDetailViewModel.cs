@@ -147,7 +147,7 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
             return;
         }
         ActivityTitle = $"Round {n} · reviewer activity" + (row.IsLive ? " · live" : "");
-        Activity.Refresh([(null, Paths.Round(n).ReviewerLog)], row.IsLive ? "Waiting for activity…" : "(no activity was logged)", "", scroll);
+        Activity.Refresh(Paths.Round(n).ReviewerLog, row.IsLive ? "Waiting for activity…" : "(no activity was logged)", scroll);
     }
 
     [RelayCommand]
