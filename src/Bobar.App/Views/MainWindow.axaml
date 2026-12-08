@@ -195,6 +195,25 @@
         </Border>
       </StackPanel>
     </DataTemplate>
+    <!-- A run in the sidebar: in the day list, and as the selected run the range leaves out (PickedOlder). -->
+    <DataTemplate DataType="vm:RunItemViewModel">
+      <Button Classes="runrow" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}" CommandParameter="{Binding}"
+              Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenRunCommand}">
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Delete run" Click="OnDeleteRun" IsEnabled="{Binding CanDelete}" />
+          </ContextMenu>
+        </Button.ContextMenu>
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+          <Ellipse Width="7" Height="7" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding BadgeBrush}" />
+          <TextBlock Grid.Column="1" Text="{Binding RowTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" Classes="muted" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding UsefulnessText}"
+                     ToolTip.Tip="The author's usefulness rating for this run (its hindsight)" />
+          <Border Grid.Column="3" Classes="kind" Classes.plan="{Binding IsPlanKind}" Classes.discuss="{Binding IsDiscussKind}" Classes.explore="{Binding IsExploreKind}"
+                  ToolTip.Tip="{Binding KindName}"><StackPanel><Path /><TextBlock Text="{Binding KindBadge}" /></StackPanel></Border>
+        </Grid>
+      </Button>
+    </DataTemplate>
   </Window.DataTemplates>
   <!-- A seamless title bar: the client area extends under it. Both panes are a translucent tint over the window's
        backdrop: on Windows the blurred wallpaper, Mica or Acrylic (Settings; the tints are set in code), vibrancy on
@@ -281,49 +300,10 @@
                           <DataTemplate DataType="vm:DayHeader">
                             <TextBlock Classes="muted" FontSize="11" Margin="10,7,0,1" Text="{Binding Label}" />
                           </DataTemplate>
-                          <DataTemplate DataType="vm:RunItemViewModel">
-                  <Button Classes="runrow" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}" CommandParameter="{Binding}"
-                          Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenRunCommand}">
-                    <Button.ContextMenu>
-                      <ContextMenu>
-                        <MenuItem Header="Delete run" Click="OnDeleteRun" IsEnabled="{Binding CanDelete}" />
-                      </ContextMenu>
-                    </Button.ContextMenu>
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                      <Ellipse Width="7" Height="7" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding BadgeBrush}" />
-                      <TextBlock Grid.Column="1" Text="{Binding RowTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Classes="muted" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding UsefulnessText}"
-                                 ToolTip.Tip="The author's usefulness rating for this run (its hindsight)" />
-                      <Border Grid.Column="3" Classes="kind" Classes.plan="{Binding IsPlanKind}" Classes.discuss="{Binding IsDiscussKind}" Classes.explore="{Binding IsExploreKind}"
-                              ToolTip.Tip="{Binding KindName}"><StackPanel><Path /><TextBlock Text="{Binding KindBadge}" /></StackPanel></Border>
-                    </Grid>
-                  </Button>
-                          </DataTemplate>
                         </ItemsControl.DataTemplates>
                       </ItemsControl>
                       <!-- The selected run when the range leaves it out (opened by id), listed while it's selected. -->
-                      <ContentControl Content="{Binding PickedOlder}" IsVisible="{Binding PickedOlder, Converter={x:Static ObjectConverters.IsNotNull}}">
-                        <ContentControl.ContentTemplate>
-                          <DataTemplate x:DataType="vm:RunItemViewModel">
-                  <Button Classes="runrow" Classes.on="{Binding IsSelected}" ToolTip.Tip="{Binding Tip}" CommandParameter="{Binding}"
-                          Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenRunCommand}">
-                    <Button.ContextMenu>
-                      <ContextMenu>
-                        <MenuItem Header="Delete run" Click="OnDeleteRun" IsEnabled="{Binding CanDelete}" />
-                      </ContextMenu>
-                    </Button.ContextMenu>
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                      <Ellipse Width="7" Height="7" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding BadgeBrush}" />
-                      <TextBlock Grid.Column="1" Text="{Binding RowTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Classes="muted" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding UsefulnessText}"
-                                 ToolTip.Tip="The author's usefulness rating for this run (its hindsight)" />
-                      <Border Grid.Column="3" Classes="kind" Classes.plan="{Binding IsPlanKind}" Classes.discuss="{Binding IsDiscussKind}" Classes.explore="{Binding IsExploreKind}"
-                              ToolTip.Tip="{Binding KindName}"><StackPanel><Path /><TextBlock Text="{Binding KindBadge}" /></StackPanel></Border>
-                    </Grid>
-                  </Button>
-                          </DataTemplate>
-                        </ContentControl.ContentTemplate>
-                      </ContentControl>
+                      <ContentControl Content="{Binding PickedOlder}" IsVisible="{Binding PickedOlder, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       <Button Classes="runrow more" Content="{Binding MoreText}" Command="{Binding ShowMoreCommand}"
                               IsVisible="{Binding MoreText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
