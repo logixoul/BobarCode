@@ -85,6 +85,21 @@ public class ExploreTests
     }
 
     [Fact]
+    public void An_explore_answer_is_parsed_strictly_and_kept_in_the_round_order()
+    {
+        var dup = Validation.ExploreResponse("""{"responses": [], "chosen": [], "chosen": []}""", ["E.1"]);
+        Assert.False(dup.Ok);
+        Assert.Contains("not valid JSON", dup.ErrorText);
+
+        var v = Validation.ExploreResponse("""
+            {"responses": [{"id": "E.2", "action": "reject", "reasoning": "no"}, {"id": "E.1", "action": "fix"}], "chosen": ["E.1"]}
+            """, ["E.1", "E.2"]);
+        Assert.True(v.Ok, v.ErrorText);
+        Assert.Equal(["E.1", "E.2"], v.Value!.Responses.Select(x => x.Id));
+        Assert.Equal(["E.1"], v.Value.Chosen);
+    }
+
+    [Fact]
     public async Task Finishing_a_cancelled_exploration_or_a_review_run_fails()
     {
         using var env = new TestEnv(Script(Out(Finding("design", "A"))));

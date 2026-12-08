@@ -87,9 +87,12 @@ public static class Validation
     /// <summary>The author's response must answer exactly the round's ids, each once (§7).</summary>
     public static Validated<ResponseFile> Response(string text, IReadOnlyList<string> roundIds)
     {
-        JsonNode? node;
-        try { node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, AllowDuplicateProperties = false }); }
-        catch (JsonException ex) { return new(null, [$"not valid JSON: {ex.Message}"]); }
+        var node = Parse(text, out var err);
+        return err is not null ? new(null, [err]) : Response(node, roundIds);
+    }
+
+    private static Validated<ResponseFile> Response(JsonNode? node, IReadOnlyList<string> roundIds)
+    {
         if (node is not JsonObject root || root["responses"] is not JsonArray arr)
             return new(null, ["expected {\"responses\": [{\"id\", \"action\", \"reasoning\"}, ...]}"]);
 
@@ -117,9 +120,9 @@ public static class Validation
         var missing = roundIds.Where(id => !seen.Contains(id)).ToList();
         if (missing.Count > 0) errors.Add($"missing responses for: {string.Join(", ", missing)}");
         if (errors.Count > 0) return new(null, errors);
-        // Keep the round's order.
-        items = items.OrderBy(x => roundIds.ToList().IndexOf(x.Id)).ToList();
-        return new(new ResponseFile { Responses = items }, errors);
+        // Keep the round's order (each id is answered exactly once by now).
+        var byId = items.ToDictionary(x => x.Id);
+        return new(new ResponseFile { Responses = roundIds.Select(id => byId[id]).ToList() }, errors);
     }
 
     /// <summary>
@@ -128,11 +131,11 @@ public static class Validation
     /// </summary>
     public static Validated<ResponseFile> ExploreResponse(string text, IReadOnlyList<string> ids)
     {
-        var v = Response(text, ids);
+        var node = Parse(text, out var err);
+        if (err is not null) return new(null, [err]);
+        var v = Response(node, ids);
         var errors = new List<string>(v.Errors);
-        JsonObject? root = null;
-        try { root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }) as JsonObject; }
-        catch (JsonException) { } // Response already reported it
+        var root = node as JsonObject;
         var chosen = new List<string>();
         switch (root?["chosen"])
         {
@@ -176,11 +179,8 @@ public static class Validation
     /// </summary>
     public static Validated<HindsightFile> Hindsight(string text, IReadOnlySet<string> fixedIds, IReadOnlySet<string> rejectedIds)
     {
-        JsonNode? node;
-        try { node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip, AllowDuplicateProperties = false }); }
-        catch (JsonException ex) { return new(null, [$"not valid JSON: {ex.Message}"]); }
-        if (node is not JsonObject root)
-            return new(null, ["expected {\"usefulness\", \"acceptedWrongly\", \"rejectedWrongly\", \"notes\"}"]);
+        if (Parse(text, out var err) is not JsonObject root)
+            return new(null, [err ?? "expected {\"usefulness\", \"acceptedWrongly\", \"rejectedWrongly\", \"notes\"}"]);
 
         var errors = new List<string>();
         var usefulness = 0;
