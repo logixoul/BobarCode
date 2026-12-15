@@ -52,6 +52,7 @@ public sealed record LiveRound(int Number, IReadOnlyList<StoredFinding> Streamed
                 Explanation = o.Str("explanation") ?? "",
                 Refs = o["refs"] is JsonArray refs ? [.. refs.Select(x => x?.ToString() ?? "")] : [],
                 PreviousId = prev,
+                AskUser = o["askUser"] is JsonValue av && av.TryGetValue<bool>(out var ask) && ask,
                 Origin = LoopRules.Classify([prev], rejectedLastRound).Origins[0],
             };
         }
@@ -65,7 +66,7 @@ public sealed record LiveRound(int Number, IReadOnlyList<StoredFinding> Streamed
         foreach (var o in Lines(text))
         {
             if (since is { } t && (Time(o) is not { } at || at < t)) continue;
-            foreach (var (key, action) in new[] { ("fix", AuthorAction.Fix), ("reject", AuthorAction.Reject) })
+            foreach (var (key, action) in new[] { ("fix", AuthorAction.Fix), ("reject", AuthorAction.Reject), ("ask", AuthorAction.Ask) })
                 if (o[key] is JsonArray ids)
                     foreach (var id in ids.Select(x => x?.ToString()).OfType<string>()) v[id] = action;
         }
@@ -73,12 +74,17 @@ public sealed record LiveRound(int Number, IReadOnlyList<StoredFinding> Streamed
     }
 
     /// <summary>One verdicts.jsonl line.</summary>
-    public static string VerdictLine(DateTimeOffset t, IEnumerable<string> fix, IEnumerable<string> reject) => new JsonObject
+    public static string VerdictLine(DateTimeOffset t, IEnumerable<string> fix, IEnumerable<string> reject, IEnumerable<string>? ask = null)
     {
-        ["t"] = t.ToString("O"),
-        ["fix"] = new JsonArray([.. fix.Select(x => (JsonNode?)x)]),
-        ["reject"] = new JsonArray([.. reject.Select(x => (JsonNode?)x)]),
-    }.ToJsonString();
+        var o = new JsonObject
+        {
+            ["t"] = t.ToString("O"),
+            ["fix"] = new JsonArray([.. fix.Select(x => (JsonNode?)x)]),
+            ["reject"] = new JsonArray([.. reject.Select(x => (JsonNode?)x)]),
+        };
+        if (ask?.ToList() is { Count: > 0 } a) o["ask"] = new JsonArray([.. a.Select(x => (JsonNode?)x)]);
+        return o.ToJsonString();
+    }
 
     private static DateTimeOffset? Time(JsonObject o) => DateTimeOffset.TryParse(o.Str("t"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var t) ? t : null;
 

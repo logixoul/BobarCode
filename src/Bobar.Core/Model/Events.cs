@@ -12,6 +12,7 @@ namespace Bobar.Core.Model;
 [JsonDerivedType(typeof(AuthorResponded), "author_responded")]
 [JsonDerivedType(typeof(AwaitingDecisions), "awaiting_decisions")]
 [JsonDerivedType(typeof(DecisionsSubmitted), "decisions_submitted")]
+[JsonDerivedType(typeof(AnswersDelivered), "answers_delivered")]
 [JsonDerivedType(typeof(RunFinished), "run_finished")]
 [JsonDerivedType(typeof(HindsightSubmitted), "hindsight_submitted")]
 [JsonDerivedType(typeof(DiscussRoundStarted), "discuss_round_started")]
@@ -135,6 +136,8 @@ public sealed record AuthorResponded : RunEvent
     public int Round { get; init; }
     public SeverityCounts Fix { get; init; } = new();
     public int Rejected { get; init; }
+    /// <summary>Findings the author handed to the user (`ask`).</summary>
+    public int Asked { get; init; }
 }
 
 public sealed record AwaitingDecisions : RunEvent
@@ -142,12 +145,27 @@ public sealed record AwaitingDecisions : RunEvent
     public int Round { get; init; }
     public List<string> Ids { get; init; } = [];
     public AwaitReason Reason { get; init; }
+    /// <summary>The ids among <see cref="Ids"/> that the author asked the user about (`ask`, any round) and the user hasn't
+    /// answered yet; the rest are findings the author rejected in the last round.</summary>
+    public List<string> Asked { get; init; } = [];
 }
 
 public sealed record DecisionsSubmitted : RunEvent
 {
     public int Fix { get; init; }
     public int Dismiss { get; init; }
+}
+
+/// <summary>
+/// The CLI passed the user's answers (user-answers.jsonl) to findings the author asked about on to the author, in the
+/// result that ended round <see cref="Round"/>'s review (or ended the loop). Fix answers handed over with a round's findings
+/// count as fixes for §5, so the next review sees them.
+/// </summary>
+public sealed record AnswersDelivered : RunEvent
+{
+    public int Round { get; init; }
+    public List<string> Fix { get; init; } = [];
+    public List<string> Dismiss { get; init; } = [];
 }
 
 public sealed record RunFinished : RunEvent

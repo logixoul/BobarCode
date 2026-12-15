@@ -88,11 +88,12 @@ scripts/make-ico.ps1           regenerates src/Bobar.App/Assets/icon.ico from ic
     prompt.md            the exact prompt sent to the reviewer
     reviewer.jsonl       raw reviewer stream (for the GUI's activity logs)
     findings.jsonl       streaming reviewers only, append-only: each finding as it was reported ({"id", ...finding, "t"}), and {"restart": true} where a retried call started over
-    verdicts.jsonl       the author's verdicts declared before its response (`review verdicts`), one line per call ({"t", "fix": [ids], "reject": [ids]}); display only
+    verdicts.jsonl       the author's verdicts declared before its response (`review verdicts`), one line per call ({"t", "fix": [ids], "reject": [ids], "ask": [ids]}); display only, except that an ask shows the user the question at once
     review.json          validated reviewer output plus CLI-assigned ids
     response.json        validated author response (an explore run's also has `chosen`)
     ledger.json          explore runs only: which earlier rejection each P id in the prompt stands for (§8a)
   round-2/ …
+  user-answers.jsonl     your answers to the author's questions during the loop (written by the GUI, append-only; §5a)
   decisions.json         your decisions (written by the GUI)
   hindsight.json         the author's hindsight on the finished run (§7)
 ```
@@ -135,7 +136,7 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
 - A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol`, `terra`, `glm`, `qwen4`, `ds`, `ergo`, `mimo-pro`, `mimo-flash`, `hy4`, `hy4-flash`, `opus`). Add more by adding keys.
 - `env` lists the `keys.env` entries passed to that reviewer's process, and only those.
 - `serviceTier` (Pi only, optional), e.g. `"flex"`: the provider's service tier, set by a small Pi extension (INFRA_FINDINGS §3). Its prices are keyed `provider/model@tier` (e.g. `openrouter/openai/gpt-6.2-sol@flex`); without such a key the cost is unknown, never the standard price.
-- `reviewerInstructions` is your standing taste for every review, in every repo (empty by default). It goes into the reviewer prompt as its own section, which says the repo's `CLAUDE.md` / `AGENTS.md` wins on conflict. Project-specific rules belong there, not here: the author reads them too. The GUI's Settings window edits this field; the rest of the file is edited by hand (Settings → "Open config file").
+- `reviewerInstructions` is your standing taste for every review, in every repo (empty by default). It goes into the reviewer prompt as its own section, which says the repo's `CLAUDE.md` / `AGENTS.md` wins on conflict. Project-specific rules belong there, not here: the author reads them too. It is also where you say which kinds of findings you want to decide yourself (e.g. "Ask me about anything that changes a public API"): the reviewer marks those `askUser` (§5a), and only those. The GUI's Settings window edits this field; the rest of the file is edited by hand (Settings → "Open config file").
 - A `claude` reviewer on the subscription costs nothing in BobarCode's books. A missing price shows the cost as "unknown", never a guess.
 - `webSearch`: the keys.env entry with the Brave Search API key (`env`), passed to every Pi reviewer, and the USD price per search (`pricePerCall`), added to the reviewer's cost. Without the key, Pi reviewers get `web_fetch` only, and the CLI warns once. With searches but no price, the cost is unknown.
 - The config file is read fresh on every CLI call. The GUI re-reads it when it changes.
@@ -161,12 +162,24 @@ Each finding returned may carry `previousId`, meaning "this is my earlier findin
 | after response k | k = `maxRounds` and ≥ 1 rejected | **awaiting decisions** (cap) |
 | after response k | k = `maxRounds` and 0 rejected | **done: cap** (the last fixes are not re-reviewed; the summary says so) |
 | after response k | author accepted ≥ 1 | next round |
-| after response k | author accepted 0, and every finding in round k is **maintained** (its `previousId` points to a finding the author rejected in round k−1) | **awaiting decisions** (deadlock) |
+| after response k | author accepted 0, and every finding in round k it didn't ask about is **maintained** (its `previousId` points to a finding the author rejected in round k−1) | **awaiting decisions** (deadlock) |
+| after response k | author accepted 0 and rejected 0 (it asked about every finding) | **awaiting decisions** (questions) if a question is still unanswered, else **done: decided** |
 | after response k | author accepted 0, and some finding is new (or repeats a previously *accepted* one) | next round, so the reviewer can defend the newly rejected ones |
+
+Findings the author asked the user about (`ask`, §5a) sit out the table: they are neither accepted nor rejected. The user's fix answers handed to the author with round k's findings count as accepted in round k (the author applies them with its own fixes, so the next review sees them). The cap rows count unanswered questions like rejections: k = `maxRounds` with ≥ 1 rejected or ≥ 1 unanswered question awaits decisions.
 
 Severities are `bug | risk | design | nit`, and all of them count, nits included.
 
-**Awaiting decisions:** the panel lists the findings the author rejected in the last round, each with its thread across rounds. `bobar-cli review wait <run>` blocks until `decisions.json` exists, prints the decisions and ends the run as **done: decided**.
+**Awaiting decisions:** the panel lists the findings the author rejected in the last round, each with its thread across rounds, and every question the author asked that the user hasn't answered yet (`awaiting_decisions.asked`). `bobar-cli review wait <run>` blocks until `decisions.json` exists, prints the decisions (and any answers the author doesn't have yet) and ends the run as **done: decided**.
+
+## 5a. Asking the user
+
+- **The flag.** A reviewer finding may carry `askUser: true`. The prompt allows it only when `reviewerInstructions` is set, and only for the kinds of findings those instructions say the user wants to decide; explorations never use it. The author may answer a flagged finding `ask` or `reject`, never `fix` (a validation error).
+- **The action.** The author may also answer `ask` on any other finding, when it is honestly unsure and the call turns on the user's preferences. An `ask` needs a reasoning: what the user is deciding, and the author's view. `review verdicts --ask` declares it early.
+- **Notification.** When an `ask` first appears (in `review verdicts`, or in the response if it wasn't declared), the CLI shows a desktop notification (a Windows toast through Windows PowerShell's WinRT access, shown as "BobarCode" once install.ps1 registered that app id, with a click opening the run through the `bobar:` scheme; a macOS banner via `osascript`). It doesn't open the GUI.
+- **Answering.** The GUI shows each question as a card below the table while the loop goes on. Its Send appends `{"t", "id", "decision": "fix|dismiss", "comment"}` to `user-answers.jsonl`; the first answer per id counts. The GUI is the file's only writer, so this takes no lock (the CLI may hold `run.lock` for the whole review).
+- **Delivery.** Each result that ends a review round or the loop (`findings`, `done`, `awaiting_decisions`, `decided`) starts with "## The user answered your questions" when there are answers the author doesn't have yet, and the CLI records them as `answers_delivered` with that round. In the loop the author applies the fix answers with that round's fixes; its response still answers only the round's ids.
+- **The reviewer** sees the asks and the user's answers in `history.md` and the resume prompt, and is told not to report asked findings again.
 
 **Other endings:**
 - **cancelled:** `bobar-cli review cancel <run>`, or Cancel in the GUI. If a CLI holds `run.lock`, cancel writes `cancel.request` in the run dir; the CLI polls for it, kills its reviewer tree and ends the run itself, so its caller gets `STATUS: cancelled` (with the reason and "don't retry") rather than a killed process. Only if it hasn't done so within 10 s is the CLI's tree killed.
@@ -209,7 +222,8 @@ Every output is validated in code (required fields, enums, ids). On a validation
       "title": "Null deref when the list is empty",
       "explanation": "…what is wrong, why, and what to do instead…",
       "refs": ["src/Foo.cs:42"],               // repo-relative path:line; may be empty
-      "previousId": "R1.3"                     // optional: this is my earlier finding R1.3 again
+      "previousId": "R1.3",                    // optional: this is my earlier finding R1.3 again
+      "askUser": true                          // optional, §5a: the user decides this one
     }
   ]
 }
@@ -223,11 +237,12 @@ The CLI assigns the ids `R<k>.<n>` and stores them in `review.json`. It doesn't 
 {
   "responses": [
     { "id": "R2.1", "action": "fix",    "reasoning": "Right; added the empty check." },
-    { "id": "R2.2", "action": "reject", "reasoning": "The list is never empty here: Bar() guarantees ≥1 item (Bar.cs:17)." }
+    { "id": "R2.2", "action": "reject", "reasoning": "The list is never empty here: Bar() guarantees ≥1 item (Bar.cs:17)." },
+    { "id": "R2.3", "action": "ask",    "reasoning": "Renaming the public method breaks callers; I'd keep the old name as an alias." }
   ]
 }
 ```
-It must answer exactly the round's ids, each once. A mismatch → exit code 2 with the error on stdout, so Claude fixes it and calls again. No round is consumed.
+It must answer exactly the round's ids, each once. `ask` (§5a) isn't allowed in an exploration's answer. A mismatch → exit code 2 with the error on stdout, so Claude fixes it and calls again. No round is consumed.
 
 ### decisions.json (written by the GUI)
 ```jsonc
@@ -278,7 +293,7 @@ Every command prints **one result to stdout**. It is Markdown for Claude to read
 | `review start --reviewer <shorthand> --desc <file\|->` and/or `--from <rev>` [`--repo <dir>`, default cwd] | creates the run and runs review 1 | `findings`, `done`, `cancelled`, `error` |
 | `review next <run> --response <file\|->` | records the response, applies §5, then runs the next review if there is one | `findings`, `awaiting_decisions`, `done`, `cancelled`, `error`, `invalid_response` (exit 2) |
 | `review stream [<run>] [--round <k>]` [`--repo <dir>`] | read-only, takes no lock: prints round k's findings as a streaming reviewer reports them (one `### R<k>.<n> [severity] title` block each), then a line starting `END` once the round's review is in or the run ended. A `RESTART` line means the reviewer started the round over. Without a run, it waits up to 2 min for the first run of `--repo` (default cwd) that starts after it was called, prints `RUN <runId> round=1` (so the author has the id for `review verdicts` before `start` returns), and streams round 1; so it is armed before `start`. Without `--round`, the run's latest round. A round that won't happen because the run is awaiting decisions also ends it. The skill streams it with a tool that delivers output lines as they arrive (Claude Code's Monitor) when the author's agent has one | n/a (exit 0, or 1 when there is no run) |
-| `review verdicts <run> [--fix <ids>] [--reject <ids>]` | lock-free: before applying fixes, the author declares which of the current round's findings (in `review.json`, or streamed so far) it will fix and which it rejects, appended to `round-k/verdicts.jsonl`. A later call overrides an earlier one per id; lines from before a streaming `RESTART` don't count. Display only (the GUI shows them until `response.json` exists); never affects §5 | `verdicts_saved`, `invalid_verdicts` (exit 2), `error` |
+| `review verdicts <run> [--fix <ids>] [--reject <ids>] [--ask <ids>]` | lock-free: before applying fixes, the author declares which of the current round's findings (in `review.json`, or streamed so far) it will fix, which it rejects and which it asks the user about, appended to `round-k/verdicts.jsonl`. A later call overrides an earlier one per id; lines from before a streaming `RESTART` don't count. `--fix` on a finding flagged `askUser` is refused. Display only (the GUI shows them until `response.json` exists; a new ask notifies the user and shows them the question at once); never affects §5 | `verdicts_saved`, `invalid_verdicts` (exit 2), `error` |
 | `review wait <run>` | blocks until decisions exist (or the run is cancelled) | `decided`, `cancelled` |
 | `review cancel <run>` | asks the CLI holding `run.lock` to stop (killing it after 10 s) and ends the run (§5) | `cancelled`; the run's own finished status (`done`, `decided`, `error`) if it had already ended or ends before the cancel takes effect |
 | `review show <run>` | prints the current state, e.g. after a lost session | any |
@@ -406,8 +421,9 @@ claude -p --output-format stream-json --verbose --model <m> --effort <e>
 | `review_requested` | round |
 | `reviewer_retry` | round, reason, delaySeconds, fresh (a failed resume redone in a fresh session) |
 | `review_received` | round, counts by severity, maintained/new/withdrawn counts, durationMs, usage, costUsd (or null), models, reasoning, sessionId |
-| `author_responded` | round, fix counts by severity, reject count |
-| `awaiting_decisions` | round, ids, reason (`deadlock`\|`cap`) |
+| `author_responded` | round, fix counts by severity, reject count, asked count |
+| `awaiting_decisions` | round, ids, reason (`deadlock`\|`cap`\|`questions`), asked (the ids among them that are open questions) |
+| `answers_delivered` | round, fix ids, dismiss ids: the user's answers (§5a) the CLI handed to the author |
 | `decisions_submitted` | fix/dismiss counts |
 | `run_finished` | outcome (`clean`\|`cap`\|`decided`\|`cancelled`\|`error`\|`explored`), message |
 | `hindsight_submitted` | usefulness, acceptedWrongly and rejectedWrongly counts (after `run_finished`; the last one wins). A discussion's score is in `usefulness` |
@@ -464,13 +480,14 @@ You decided: fix 1. Ending review session.
   - **Activity**: each round's row has an Activity button that opens that round's raw reviewer activity from `reviewer.jsonl` (text, thinking, tool calls with their arguments, errors) below the table, tailing live; click it again or Close to hide it.
   - **Cancel** button (unfinished runs): runs the `cancel` logic.
 - **A discussion's right pane:** the question (collapsed); a table with one row per round and one column per participant (time, cost, messages, dropped/retry marks; a live timer while one works), with per-participant totals. Click a participant's cell to read its solution and messages, or its raw activity (live while it works), below the table. Then the outcome; the **questions panel** while the author awaits answers (one card per question: its context, radio options, Add comment; an overall comment; Submit, enabled once each question has an option or a comment; writes `answers.json` and appends `answers_submitted`); your submitted answers; the report; and the hindsight (score, reason, notes). Copy exchange copies the question, every round's solutions and messages, your answers and the report.
-- **Decisions panel** (below the table while the run awaits decisions): one card per rejected finding, showing severity, title, explanation, refs, the author's reasoning and the earlier thread. Each card has:
+- **Questions panel** (below the table while the loop goes on and the author has asked something, §5a): one card per asked finding, like a decision card (with "Fix it" / "Don't fix it" and why it is asked: the reviewer's flag, or the author unsure) plus its own **Send**. Once answered, the card shows the answer and whether the author has it yet. The round table shows "ask N" next to the fix/reject counts, "asked"/"asking" on findings, and the answer as "You decided".
+- **Decisions panel** (below the table while the run awaits decisions): one card per rejected finding, and per question still open, showing severity, title, explanation, refs, the author's reasoning and the earlier thread. Each card has:
   - a two-way toggle: **Fix it** (side with the reviewer) / **Dismiss** (side with the author);
   - an **Add comment** button that reveals a textarea.
 
   Below the cards are an optional overall comment and **Submit**, enabled once every card has a choice. Submit writes `decisions.json` atomically (temp file + rename) and appends `decisions_submitted`.
 
-**Live updates:** a `FileSystemWatcher` on the runs dir, plus a 1 s poll as a fallback (watchers drop events). Watcher callbacks marshal onto the UI thread with `Dispatcher.UIThread.Post`. The GUI only reads, except for `decisions.json`, the cancel action and Settings (config.json).
+**Live updates:** a `FileSystemWatcher` on the runs dir, plus a 1 s poll as a fallback (watchers drop events). Watcher callbacks marshal onto the UI thread with `Dispatcher.UIThread.Post`. The GUI only reads, except for `decisions.json`, `user-answers.jsonl`, the cancel action and Settings (config.json).
 
 **MVVM:** CommunityToolkit.Mvvm (`[ObservableProperty]`, `[RelayCommand]`), with view models over the Core `RunState`. No ReactiveUI.
 

@@ -47,6 +47,8 @@ public sealed class RunState
     public List<RoundState> Rounds { get; } = [];
     public AwaitingDecisions? Awaiting { get; private set; }
     public DecisionsSubmitted? Decisions { get; private set; }
+    /// <summary>Every answers_delivered, in order: which of the user's answers the author already has.</summary>
+    public List<AnswersDelivered> Delivered { get; } = [];
     public RunFinished? Finished { get; private set; }
     /// <summary>The author's latest hindsight, sent after the run finished.</summary>
     public HindsightSubmitted? Hindsight { get; private set; }
@@ -158,6 +160,7 @@ public sealed class RunState
             case AuthorResponded e: Round(e.Round).Response = e; break;
             case AwaitingDecisions e: Awaiting = e; break;
             case DecisionsSubmitted e: Decisions = e; break;
+            case AnswersDelivered e: Delivered.Add(e); break;
             case RunFinished e: Finished ??= e; break;
             case HindsightSubmitted e: Hindsight = e; break;
             case DiscussRoundStarted e:

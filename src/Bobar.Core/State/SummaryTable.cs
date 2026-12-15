@@ -11,8 +11,8 @@ public sealed record SeverityChip(Severity Severity, int Count, string? Origin)
 }
 
 /// <summary>
-/// One finding in an expanded round; click it for the rest. Action is "fixed" or "rejected" once the author answered,
-/// "fixing" or "rejected" when it has only declared its verdict so far (`review verdicts`), and null before that.
+/// One finding in an expanded round; click it for the rest. Action is "fixed", "rejected" or "asked" once the author answered,
+/// "fixing", "rejected" or "asking" when it has only declared its verdict so far (`review verdicts`), and null before that.
 /// Refs includes the finding's warnings; Origin is e.g. "maintained from R1.3"; UserDecision is e.g. "fix it: comment". Empty when absent.
 /// </summary>
 public sealed record FindingRow(string Id, Severity Severity, string Title, string? Action,
@@ -31,7 +31,8 @@ public sealed record RoundRow(
     string AuthorNote,
     string Time,
     string Cost,
-    IReadOnlyList<FindingRow> Findings);
+    IReadOnlyList<FindingRow> Findings,
+    int Ask = 0);
 
 /// <summary>The "You" row: waiting for, or showing, the user's decisions. Comment is the overall comment, once submitted.</summary>
 public sealed record DecisionRow(string Text, string Note, string Time, bool Pending, string Comment = "");
@@ -47,7 +48,7 @@ public static class SummaryTable
     /// <param name="now">For live elapsed times.</param>
     /// <param name="lastActivity">Last reviewer activity in the round in progress (reviewer.jsonl's mtime).</param>
     /// <param name="liveCost">What the round in progress has cost so far (<see cref="Pricing.LiveCost"/>), when known.</param>
-    /// <param name="decisions">decisions.json, for each finding's "You decided" line.</param>
+    /// <param name="decisions">decisions.json (with the answers given during the loop, <see cref="UserQuestions.MergedWith"/>), for each finding's "You decided" line.</param>
     /// <param name="live">The last round's streamed findings and declared verdicts (<see cref="LiveRound.Load"/>), while it's not settled.</param>
     public static SummaryTableModel Build(RunState s, IReadOnlyList<RoundData> rounds, DateTimeOffset now, DateTimeOffset? lastActivity = null,
         double? liveCost = null, DecisionsFile? decisions = null, LiveRound? live = null)
@@ -75,12 +76,13 @@ public static class SummaryTable
                 if (notes.Count > 0) note += " · " + string.Join(", ", notes);
                 // A streaming reviewer's findings so far, with the verdicts the author declared on them.
                 var streamed = reviewing && live?.Number == r.Number ? live.Streamed : [];
-                var (sFix, sReject) = Tally(streamed, verdicts);
+                var (sFix, sReject, sAsk) = Tally(streamed, verdicts);
+                var sDecided = sFix + sReject + sAsk;
                 rows.Add(new RoundRow(r.Number, reviewing ? RowState.Reviewing : RowState.Done, Chips(streamed.Select(f => (f.Severity, f.Origin))), note,
-                    sFix, sReject, !reviewing ? "" : sFix + sReject == 0 ? "waiting" : sFix + sReject < streamed.Count ? $"{streamed.Count - sFix - sReject} to decide…" : "",
+                    sFix, sReject, !reviewing ? "" : sDecided == 0 ? "waiting" : sDecided < streamed.Count ? $"{streamed.Count - sDecided} to decide…" : "",
                     reviewing ? Summary.Duration(now - r.RequestedAt) : "",
                     !reviewing ? "" : liveCost is { } c ? Summary.Cost(c, started) + "…" : "…",
-                    streamed.Select(f => Row(f, null, verdicts, decisions, s.IsExplore)).ToList()));
+                    streamed.Select(f => Row(f, null, verdicts, decisions, s.IsExplore)).ToList(), sAsk));
                 continue;
             }
 
@@ -96,9 +98,9 @@ public static class SummaryTable
             var acting = resp is null && review.Counts.Total > 0 && !finished && s.Awaiting is null;
             var stored = data?.Review?.Findings ?? [];
             if (!acting) verdicts = null;
-            var (dFix, dReject) = Tally(stored, verdicts);
-            var undecided = stored.Count - dFix - dReject;
-            var authorNote = acting ? (dFix + dReject == 0 ? (s.IsExplore ? "deciding…" : "acting on them…") : undecided > 0 ? $"{undecided} to decide…" : dFix > 0 && !s.IsExplore ? "fixing…" : "responding…")
+            var (dFix, dReject, dAsk) = Tally(stored, verdicts);
+            var undecided = stored.Count - dFix - dReject - dAsk;
+            var authorNote = acting ? (dFix + dReject + dAsk == 0 ? (s.IsExplore ? "deciding…" : "acting on them…") : undecided > 0 ? $"{undecided} to decide…" : dFix > 0 && !s.IsExplore ? "fixing…" : "responding…")
                 : r == last && resp is not null && s.Finished?.Outcome == Outcome.Cap ? "not re-reviewed"
                 : "";
 
@@ -108,14 +110,20 @@ public static class SummaryTable
 
             rows.Add(new RoundRow(r.Number, acting ? RowState.AuthorActing : RowState.Done, chips, string.Join(" · ", notes),
                 resp?.Fix.Total ?? dFix, resp?.Rejected ?? dReject, authorNote,
-                Summary.Duration(TimeSpan.FromMilliseconds(review.DurationMs)), Summary.Cost(review.CostUsd, started), findings));
+                Summary.Duration(TimeSpan.FromMilliseconds(review.DurationMs)), Summary.Cost(review.CostUsd, started), findings, resp?.Asked ?? dAsk));
         }
 
         DecisionRow? decision = null;
         if (s.Awaiting is { } aw)
         {
-            var n = Summary.Plural(aw.Ids.Count, "finding");
-            var text = aw.Reason == AwaitReason.Deadlock ? $"Reviewer and author disagree on {n}" : $"Round cap reached with {n} rejected";
+            var n = Summary.Plural(aw.Ids.Count - aw.Asked.Count, "finding");
+            var text = aw.Reason switch
+            {
+                AwaitReason.Deadlock => $"Reviewer and author disagree on {n}",
+                AwaitReason.Questions => "Nothing left for the reviewer",
+                _ => aw.Ids.Count > aw.Asked.Count ? $"Round cap reached with {n} rejected" : "Round cap reached",
+            };
+            if (aw.Asked.Count > 0) text += $"; {Summary.Plural(aw.Asked.Count, "question")} still open";
             // From decisions.json, which can exist before its event does.
             var comment = decisions?.Comment?.Trim() ?? "";
             if (s.Decisions is { } d)
@@ -136,11 +144,12 @@ public static class SummaryTable
         var streamedSoFar = !finished && live is not null && last is { Review: null } && last.Number == live.Number ? live.Streamed.Count : 0;
         // The unanswered round's declared verdicts count too, so the total agrees with its row.
         var unanswered = rows.FirstOrDefault(r => r.Number == last?.Number && last?.Response is null && !finished);
-        var (declaredFix, declaredReject) = unanswered is null ? (0, 0) : (unanswered.Fix, unanswered.Reject);
+        var (declaredFix, declaredReject, declaredAsk) = unanswered is null ? (0, 0, 0) : (unanswered.Fix, unanswered.Reject, unanswered.Ask);
+        var asked = s.Rounds.Sum(r => r.Response?.Asked ?? 0) + declaredAsk;
         var total = new TotalRow(
             Summary.Plural(reviews.Sum(r => r.Counts.Total) + streamedSoFar, "finding") + (finished ? "" : " so far"),
             $"{s.Rounds.Sum(r => r.Response?.Fix.Total ?? 0)} {(s.IsExplore ? "accepted" : "fixed")} · " + (declaredFix > 0 ? $"{declaredFix} {(s.IsExplore ? "accepting" : "fixing")} · " : "")
-                + $"{s.Rounds.Sum(r => r.Response?.Rejected ?? 0) + declaredReject} rejected",
+                + $"{s.Rounds.Sum(r => r.Response?.Rejected ?? 0) + declaredReject} rejected" + (asked > 0 ? $" · {asked} asked" : ""),
             Summary.Duration(TimeSpan.FromMilliseconds(reviews.Sum(r => r.DurationMs))),
             TotalCost(reviews, started, finished ? null : liveCost));
 
@@ -165,15 +174,20 @@ public static class SummaryTable
             .OrderBy(c => c.Severity).ThenBy(c => c.Origin is null ? 1 : 0)
             .ToList();
 
-    /// <summary>How many of <paramref name="findings"/> the author declared it will fix, and will reject.</summary>
-    private static (int Fix, int Reject) Tally(IEnumerable<StoredFinding> findings, IReadOnlyDictionary<string, AuthorAction>? verdicts)
+    /// <summary>How many of <paramref name="findings"/> the author declared it will fix, reject, and ask the user about.</summary>
+    private static (int Fix, int Reject, int Ask) Tally(IEnumerable<StoredFinding> findings, IReadOnlyDictionary<string, AuthorAction>? verdicts)
     {
-        int fix = 0, reject = 0;
-        if (verdicts is null) return (0, 0);
+        int fix = 0, reject = 0, ask = 0;
+        if (verdicts is null) return (0, 0, 0);
         foreach (var f in findings)
             if (verdicts.TryGetValue(f.Id, out var a))
-                if (a == AuthorAction.Fix) fix++; else reject++;
-        return (fix, reject);
+                switch (a)
+                {
+                    case AuthorAction.Fix: fix++; break;
+                    case AuthorAction.Reject: reject++; break;
+                    default: ask++; break;
+                }
+        return (fix, reject, ask);
     }
 
     /// <param name="answer">The author's response to it, which wins over a declared verdict.</param>
@@ -181,8 +195,8 @@ public static class SummaryTable
     private static FindingRow Row(StoredFinding f, AuthorResponseItem? answer, IReadOnlyDictionary<string, AuthorAction>? verdicts, DecisionsFile? decisions,
         bool explore = false, bool chosen = false)
     {
-        var action = answer is not null ? (answer.Action == AuthorAction.Reject ? "rejected" : !explore ? "fixed" : chosen ? "chosen" : "accepted")
-            : verdicts is not null && verdicts.TryGetValue(f.Id, out var v) ? (v == AuthorAction.Reject ? "rejected" : explore ? "accepting" : "fixing")
+        var action = answer is not null ? answer.Action switch { AuthorAction.Reject => "rejected", AuthorAction.Ask => "asked", _ => !explore ? "fixed" : chosen ? "chosen" : "accepted" }
+            : verdicts is not null && verdicts.TryGetValue(f.Id, out var v) ? v switch { AuthorAction.Reject => "rejected", AuthorAction.Ask => "asking", _ => explore ? "accepting" : "fixing" }
             : null;
         return new FindingRow(f.Id, f.Severity, f.Title, action,
             f.Explanation.Trim(),

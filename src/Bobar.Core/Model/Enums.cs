@@ -28,6 +28,8 @@ public enum AuthorAction
 {
     [JsonStringEnumMemberName("fix")] Fix,
     [JsonStringEnumMemberName("reject")] Reject,
+    /// <summary>The user decides (the reviewer flagged it `askUser`, or the author is unsure): it sits out the stop rules.</summary>
+    [JsonStringEnumMemberName("ask")] Ask,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<UserDecision>))]
@@ -56,6 +58,8 @@ public enum AwaitReason
 {
     [JsonStringEnumMemberName("deadlock")] Deadlock,
     [JsonStringEnumMemberName("cap")] Cap,
+    /// <summary>Nothing is left for the reviewer, but questions the author handed to the user are still unanswered.</summary>
+    [JsonStringEnumMemberName("questions")] Questions,
 }
 
 public static class EnumText
@@ -73,6 +77,13 @@ public static class EnumText
         FindingOrigin.Maintained => "maintained",
         FindingOrigin.Repeated => "repeated",
         _ => "new",
+    };
+
+    public static string Name(this AuthorAction a) => a switch
+    {
+        AuthorAction.Fix => "fix",
+        AuthorAction.Reject => "reject",
+        _ => "ask",
     };
 
     public static bool TryParseSeverity(string? s, out Severity sev)

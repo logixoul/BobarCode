@@ -21,6 +21,7 @@ public static class Program
             Paths = paths,
             Progress = stderr,
             LaunchGui = LaunchGui,
+            Notify = Toast.Show,
         });
 
         var runArg = new Argument<string>("run") { Description = "Run id (or a unique part of it)" };
@@ -129,11 +130,12 @@ public static class Program
 
         var fixOpt = new Option<string[]>("--fix") { Description = "Finding ids you will fix (comma- or space-separated)", AllowMultipleArgumentsPerToken = true };
         var rejectOpt = new Option<string[]>("--reject") { Description = "Finding ids you reject (comma- or space-separated)", AllowMultipleArgumentsPerToken = true };
-        var verdicts = new Command("verdicts", "Before applying fixes: declare which of the round's findings you'll fix and which you reject, for the GUI (lock-free; `next` still counts)") { runArg, fixOpt, rejectOpt };
+        var askOpt = new Option<string[]>("--ask") { Description = "Finding ids you hand to the user (comma- or space-separated); BobarCode asks them at once", AllowMultipleArgumentsPerToken = true };
+        var verdicts = new Command("verdicts", "Before applying fixes: declare which of the round's findings you'll fix, reject or ask the user about, for the GUI (lock-free; `next` still counts)") { runArg, fixOpt, rejectOpt, askOpt };
         verdicts.SetAction(pr =>
         {
             static List<string> Ids(string[]? v) => (v ?? []).SelectMany(x => x.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToList();
-            return Print(stdout, engine.Verdicts(pr.GetValue(runArg)!, Ids(pr.GetValue(fixOpt)), Ids(pr.GetValue(rejectOpt))));
+            return Print(stdout, engine.Verdicts(pr.GetValue(runArg)!, Ids(pr.GetValue(fixOpt)), Ids(pr.GetValue(rejectOpt)), Ids(pr.GetValue(askOpt))));
         });
 
         var review = new Command("review", "The review loop") { start, next, stream, verdicts, wait, cancel, show, hindsight };

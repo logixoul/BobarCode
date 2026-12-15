@@ -56,6 +56,8 @@ public sealed class TestEnv : IDisposable
     public FakeReviewer Fake { get; private set; }
     public List<TimeSpan> Delays { get; } = [];
     public List<string> GuiLaunches { get; } = [];
+    /// <summary>Desktop notifications shown: (run id, title, text).</summary>
+    public List<(string Run, string Title, string Text)> Notifications { get; } = [];
     public StringWriter Progress { get; } = new();
     public ReviewEngine Engine { get; private set; }
 
@@ -93,6 +95,7 @@ public sealed class TestEnv : IDisposable
         Delay = (t, ct) => { Delays.Add(t); return Task.CompletedTask; },
         Progress = Progress,
         LaunchGui = r => GuiLaunches.Add(r.RunId),
+        Notify = (r, title, text) => Notifications.Add((r.RunId, title, text)),
         WaitPollInterval = TimeSpan.FromMilliseconds(20),
     });
 

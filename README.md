@@ -40,6 +40,8 @@ Reviewers live in `config.json` beside it (created with defaults on first use; "
 
 To steer every review, in every repo, write reviewer instructions under "Settings" in the app (stored as `"reviewerInstructions"` in config.json), e.g. "Prefer lightweight designs.". Put rules for one project in that repo's `CLAUDE.md` / `AGENTS.md` instead: the reviewer reads them, and so does Claude when it writes the code. They win when the two conflict.
 
+The reviewer instructions are also where you name the kinds of findings you want to decide yourself, e.g. "Ask me about anything that changes a public API." The reviewer marks those findings, and Claude asks you about them instead of fixing them. Claude may also ask about a finding when it's unsure. You get a notification, and you answer on the run's page in BobarCode whenever you like: the loop keeps going, and Claude picks up your answers in a later round.
+
 ## Use
 
 In Claude Code, with uncommitted changes: `/breview ds-old` (or `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `opus`, or a Command Code one: `sol`, `terra`, `glm`, `qwen4`, `ds`, `ergo`, `mimo-pro`, `mimo-flash`, `hy4`, `hy4-flash`). To also review the last 3 commits (say you forgot to review before committing): `/breview ds-old 3`. To try the loop without model calls: `/breview fake`.

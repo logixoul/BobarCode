@@ -247,6 +247,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
                 explanation: { type: "string", description: "what is wrong, why, and what to do instead" },
                 refs: { type: "array", items: { type: "string" }, description: "repo-relative path:line locations (may be empty)" },
                 previousId: { type: "string", description: "only when repeating an earlier finding: its id, e.g. R1.3; omit otherwise" },
+                askUser: { type: "boolean", description: "true only where the user's instructions say they want to decide this kind of finding themselves; omit otherwise" },
               },
               required: ["severity", "title", "explanation"],
             },
@@ -264,6 +265,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
               const refs = Array.isArray(p.refs) ? p.refs.filter((r) => typeof r === "string" && r.trim()).map((r) => r.trim()) : [];
               const finding = { severity: p.severity, title, explanation, refs };
               if (previousId) finding.previousId = previousId;
+              if (p.askUser === true) finding.askUser = true;
               n += 1;
               const id = `${prefix}.${n}`;
               return { content: [{ type: "text", text: `Recorded as ${id}.` }], details: { n, finding } };

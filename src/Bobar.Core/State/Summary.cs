@@ -49,16 +49,22 @@ public static class Summary
                 {
                     var fix = e.Fix.Total == 0 ? "none" : CountsText(e.Fix);
                     var rej = e.Rejected == 0 ? "none" : e.Rejected.ToString(CultureInfo.InvariantCulture);
+                    var asks = e.Asked > 0 ? $"; asks you about {e.Asked}" : "";
                     var acting = isLast && !finished && now is not null; // live views only
-                    lines.Add(Line($"Author will fix {fix}; rejects {rej}{(acting ? " (and is now acting on them…)" : ".")}"));
+                    lines.Add(Line($"Author will fix {fix}; rejects {rej}{asks}{(acting ? " (and is now acting on them…)" : ".")}"));
                     break;
                 }
                 case AwaitingDecisions e:
                 {
-                    var n = e.Ids.Count;
-                    var text = e.Reason == AwaitReason.Deadlock
-                        ? $"Reviewer and author disagree on {Plural(n, "finding")}. Waiting for your decision…"
-                        : $"Round cap ({s.MaxRounds}) reached with {Plural(n, "rejected finding")}. Waiting for your decision…";
+                    var n = e.Ids.Count - e.Asked.Count;
+                    var text = e.Reason switch
+                    {
+                        AwaitReason.Deadlock => $"Reviewer and author disagree on {Plural(n, "finding")}.",
+                        AwaitReason.Questions => "Nothing is left for the reviewer.",
+                        _ => n > 0 ? $"Round cap ({s.MaxRounds}) reached with {Plural(n, "rejected finding")}." : $"Round cap ({s.MaxRounds}) reached.",
+                    };
+                    if (e.Asked.Count > 0) text += $" {Plural(e.Asked.Count, "question")} still open.";
+                    text += " Waiting for your decision…";
                     var pending = s.Decisions is null && !finished;
                     lines.Add(Line(text, pending ? Live(e.T, now) : null));
                     break;
@@ -69,6 +75,14 @@ public static class Summary
                     if (e.Fix > 0) parts.Add($"fix {e.Fix}");
                     if (e.Dismiss > 0) parts.Add($"dismiss {e.Dismiss}");
                     lines.Add(Line($"You decided: {(parts.Count == 0 ? "nothing" : string.Join(", ", parts))}. Ending review session."));
+                    break;
+                }
+                case AnswersDelivered e:
+                {
+                    var parts = new List<string>();
+                    if (e.Fix.Count > 0) parts.Add($"fix {string.Join(", ", e.Fix)}");
+                    if (e.Dismiss.Count > 0) parts.Add($"don't fix {string.Join(", ", e.Dismiss)}");
+                    lines.Add(Line($"Passed your answers on to the author: {string.Join("; ", parts)}."));
                     break;
                 }
                 case DiscussRoundStarted e:

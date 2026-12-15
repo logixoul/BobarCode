@@ -16,6 +16,7 @@ namespace Bobar.Core.Model;
 [JsonSerializable(typeof(ReviewFile))]
 [JsonSerializable(typeof(ResponseFile))]
 [JsonSerializable(typeof(DecisionsFile))]
+[JsonSerializable(typeof(UserAnswer))]
 [JsonSerializable(typeof(HindsightFile))]
 [JsonSerializable(typeof(LedgerFile))]
 [JsonSerializable(typeof(DiscussTurnFile))]

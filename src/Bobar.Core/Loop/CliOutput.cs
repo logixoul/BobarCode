@@ -22,7 +22,8 @@ public static partial class CliOutput
         foreach (var f in review.Findings) Rendering.AppendFinding(sb, f, "###");
         sb.Append("---\n\n");
         sb.Append("For each finding, decide honestly: fix real problems; reject noise, misreadings and taste disagreements with a concrete reason (cite path:line). ");
-        sb.Append($"Before applying any fix, declare the verdicts you haven't declared yet, so the user sees them (foreground, returns at once): `{Cli} review verdicts {s.RunId} --fix <ids> --reject <ids>` (comma-separated ids; omit an empty option). ");
+        sb.Append("Answer `ask` to hand a finding to the user instead: required for a finding marked askUser (unless you reject it as wrong; it can't be `fix`), and allowed for any other when you are honestly unsure and the call turns on the user's preferences. Don't use it to pass off work. In its reasoning, say what the user is deciding and your view. The user answers in BobarCode while the loop goes on; their answers reach you at the top of a later result. ");
+        sb.Append($"Before applying any fix, declare the verdicts you haven't declared yet, so the user sees them (foreground, returns at once): `{Cli} review verdicts {s.RunId} --fix <ids> --reject <ids> --ask <ids>` (comma-separated ids; omit an empty option). ");
         sb.Append("Apply the fixes (no full test suite or typecheck between rounds; at most a quick targeted check for a non-trivial fix: the full run comes once at the end, if you changed code), then send your response, answering every id exactly once:\n\n");
         sb.Append(NextCommand(s.RunId, review.Findings.Select(f => f.Id)));
         sb.Append($"\nThis was review round {review.Round} of at most {s.MaxRounds}. Don't commit during the loop.\n");
@@ -45,22 +46,22 @@ public static partial class CliOutput
     }
 
     public static string FinishCommand(string runId, IEnumerable<string> ids)
-        => ResponseCommand($"explore finish {runId}", ids, "],\n \"chosen\": [\"<accepted ids you will implement>\"]}");
+        => ResponseCommand($"explore finish {runId}", ids, "],\n \"chosen\": [\"<accepted ids you will implement>\"]}", "fix|reject");
 
     public static CommandResult InvalidExploreResponse(RunState s, IEnumerable<string> ids, string errors)
         => new(Statuses.InvalidResponse, s.RunId, 1,
             $"The answer was not accepted (the exploration is still waiting for it):\n{errors}\n\nFix the JSON and run `explore finish` again:\n\n{FinishCommand(s.RunId, ids)}", 2);
 
-    public static string NextCommand(string runId, IEnumerable<string> ids) => ResponseCommand($"review next {runId}", ids, "]}");
+    public static string NextCommand(string runId, IEnumerable<string> ids) => ResponseCommand($"review next {runId}", ids, "]}", "fix|reject|ask");
 
-    /// <summary>A heredoc'd response command with one fix|reject row per id; <paramref name="close"/> ends the JSON.</summary>
-    private static string ResponseCommand(string command, IEnumerable<string> ids, string close)
+    /// <summary>A heredoc'd response command with one row per id (<paramref name="actions"/> lists the choices); <paramref name="close"/> ends the JSON.</summary>
+    private static string ResponseCommand(string command, IEnumerable<string> ids, string close, string actions)
     {
         var sb = new StringBuilder();
         sb.Append($"```\n{Cli} {command} --response - <<'EOF'\n{{\"responses\": [\n");
         var list = ids.ToList();
         for (var i = 0; i < list.Count; i++)
-            sb.Append($"  {{\"id\": \"{list[i]}\", \"action\": \"fix|reject\", \"reasoning\": \"...\"}}{(i < list.Count - 1 ? "," : "")}\n");
+            sb.Append($"  {{\"id\": \"{list[i]}\", \"action\": \"{actions}\", \"reasoning\": \"...\"}}{(i < list.Count - 1 ? "," : "")}\n");
         sb.Append(close).Append("\nEOF\n```\n");
         return sb.ToString();
     }
@@ -72,9 +73,16 @@ public static partial class CliOutput
     public static CommandResult Awaiting(RunState s, bool decisionsWritten)
     {
         var a = s.Awaiting!;
-        var why = a.Reason == AwaitReason.Deadlock
-            ? $"The reviewer maintained {Summary.Plural(a.Ids.Count, "finding")} you rejected ({string.Join(", ", a.Ids)}), so the loop is deadlocked."
-            : $"The round cap ({s.MaxRounds}) was reached with {Summary.Plural(a.Ids.Count, "rejected finding")} ({string.Join(", ", a.Ids)}).";
+        var rejected = a.Ids.Except(a.Asked).ToList();
+        var why = a.Reason switch
+        {
+            AwaitReason.Deadlock => $"The reviewer maintained {Summary.Plural(rejected.Count, "finding")} you rejected ({string.Join(", ", rejected)}), so the loop is deadlocked.",
+            AwaitReason.Questions => "You handed the remaining findings to the user, so there is nothing for the reviewer to look at again.",
+            _ => rejected.Count > 0
+                ? $"The round cap ({s.MaxRounds}) was reached with {Summary.Plural(rejected.Count, "rejected finding")} ({string.Join(", ", rejected)})."
+                : $"The round cap ({s.MaxRounds}) was reached.",
+        };
+        if (a.Asked.Count > 0) why += $" The user hasn't answered {Summary.Plural(a.Asked.Count, "question")} yet ({string.Join(", ", a.Asked)}); they decide {(a.Asked.Count == 1 ? "it" : "them")} now, with the rest.";
         var body = decisionsWritten
             ? $"{why}\n\nThe user has submitted their decisions. Run `{Cli} review wait {s.RunId}` to collect them."
             : $"{why}\n\nThe user is deciding in BobarCode. Run `{Cli} review wait {s.RunId}` in the background (don't poll; you'll be notified when it returns), then act on the decisions it prints.";
@@ -85,12 +93,14 @@ public static partial class CliOutput
     {
         var sb = new StringBuilder();
         var round = s.Awaiting?.Round ?? s.CurrentRound?.Number ?? 0;
-        var last = rounds.FirstOrDefault(r => r.Number == round);
+        var asked = s.Awaiting?.Asked ?? [];
         sb.Append("## The user's decisions\n\n");
         foreach (var item in d.Decisions)
         {
-            var f = last?.Review?.Findings.FirstOrDefault(x => x.Id == item.Id);
-            var verdict = item.Decision == UserDecision.Fix ? "FIX IT (the user sides with the reviewer)" : "DISMISS (the user sides with you)";
+            var f = rounds.Select(r => r.Review?.Findings.FirstOrDefault(x => x.Id == item.Id)).LastOrDefault(x => x is not null);
+            var verdict = asked.Contains(item.Id)
+                ? item.Decision == UserDecision.Fix ? "FIX IT (you asked; the user wants it fixed)" : "DON'T FIX (you asked; the user doesn't want it fixed)"
+                : item.Decision == UserDecision.Fix ? "FIX IT (the user sides with the reviewer)" : "DISMISS (the user sides with you)";
             sb.Append($"### {item.Id} {(f is null ? "" : $"[{f.Severity.Name()}] {f.Title}")}: {verdict}\n");
             if (!string.IsNullOrWhiteSpace(item.Comment)) sb.Append($"User's comment: {item.Comment.Trim()}\n");
             if (f is not null)
@@ -108,6 +118,29 @@ public static partial class CliOutput
             : $"Nothing to fix (follow any comments). {FinalCheck}{then} to the user. The review run has ended.\n");
         AppendHindsight(sb, s);
         return new(Statuses.Decided, s.RunId, round, sb.ToString());
+    }
+
+    /// <summary>The user's answers to findings the author asked about, given during the loop, for the top of a result.</summary>
+    /// <param name="inLoop">More rounds follow, so the fix answers are applied now and re-reviewed with the round's fixes.</param>
+    public static string UserAnswers(IReadOnlyList<(Runs.AskedFinding Asked, UserAnswer Answer)> list, bool inLoop)
+    {
+        var sb = new StringBuilder("## The user answered your questions\n\n");
+        foreach (var (asked, a) in list)
+        {
+            var f = asked.Finding;
+            sb.Append($"### {f.Id} [{f.Severity.Name()}] {f.Title}: {(a.Decision == UserDecision.Fix ? "FIX IT" : "DON'T FIX")}\n");
+            if (!string.IsNullOrWhiteSpace(a.Comment)) sb.Append($"User's comment: {a.Comment.Trim()}\n");
+            if (a.Decision == UserDecision.Fix)
+            {
+                if (f.Refs.Count > 0) sb.Append(string.Join(", ", f.Refs)).Append('\n');
+                sb.Append(f.Explanation.Trim()).Append('\n');
+            }
+            sb.Append('\n');
+        }
+        sb.Append(inLoop
+            ? "Apply the FIX IT answers now, along with this round's fixes (the next review checks them), and follow the comments. They aren't part of your response: answer only this round's ids.\n\n---\n\n"
+            : "Apply the FIX IT answers (and follow the comments) along with whatever follows below.\n\n---\n\n");
+        return sb.ToString();
     }
 
     public static CommandResult Finished(RunState s, string? extra = null)

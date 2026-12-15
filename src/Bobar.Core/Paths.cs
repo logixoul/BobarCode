@@ -65,6 +65,8 @@ public sealed class RunPaths(string runId, string dir, string snapshotsDir)
     public string CancelRequest => Path.Combine(Dir, "cancel.request");
     public string Desc => Path.Combine(Dir, "desc.md");
     public string Decisions => Path.Combine(Dir, "decisions.json");
+    /// <summary>The user's answers to the findings the author asked them about, given while the loop goes on (GUI-written, append-only).</summary>
+    public string UserAnswers => Path.Combine(Dir, "user-answers.jsonl");
     public string Hindsight => Path.Combine(Dir, "hindsight.json");
     /// <summary>A streaming reviewer's working copy of the round's tree, so the author can fix the real
     /// working tree while it reviews. One fixed path per run, refreshed each round (Pi resumes a session only

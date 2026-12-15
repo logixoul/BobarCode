@@ -112,6 +112,26 @@ public static class RunActions
         return null;
     }
 
+    /// <summary>
+    /// GUI: the user's answer to a finding the author asked about (`ask`, in a response or declared with `review verdicts`),
+    /// given while the loop goes on. Appended to user-answers.jsonl, whose only writer is the GUI, so no lock is needed;
+    /// the CLI passes it on to the author in its next result. Once the loop awaits decisions, open questions go in decisions.json instead.
+    /// </summary>
+    public static string? SubmitAnswer(RunPaths run, UserAnswer answer, Redactor redactor)
+    {
+        var s = RunReader.LoadState(run);
+        if (s.Finished is not null) return "the run has finished";
+        if (s.Phase == RunPhase.AwaitingDecisions) return "the loop is over: decide it with the other findings below";
+        var rounds = RunReader.LoadRounds(run, s);
+        var q = UserQuestions.Load(run, s, rounds);
+        var asked = q.Asked.Any(a => a.Finding.Id == answer.Id)
+            || LiveRound.Load(run, s, rounds)?.Verdicts.GetValueOrDefault(answer.Id) == AuthorAction.Ask;
+        if (!asked) return $"the author hasn't asked you about {answer.Id}";
+        if (q.Answers.ContainsKey(answer.Id)) return $"{answer.Id} is already answered";
+        RunFiles.AppendLine(run.UserAnswers, UserQuestions.Line(answer), redactor);
+        return null;
+    }
+
     public static DecisionsSubmitted Submitted(DecisionsFile d, TimeProvider time) => new()
     {
         T = time.GetLocalNow(),

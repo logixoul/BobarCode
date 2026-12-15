@@ -38,9 +38,14 @@ public static class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
 
-    /// <summary>`--run &lt;id&gt;` from the command line.</summary>
+    /// <summary>The scheme a notification's click opens the GUI with (`bobar:run/&lt;id&gt;`), registered by install.ps1.</summary>
+    public const string UriPrefix = "bobar:run/";
+
+    /// <summary>`--run &lt;id&gt;` from the command line, or `bobar:run/&lt;id&gt;` from a notification's click.</summary>
     public static string? RunArg(string[] args)
     {
+        if (args.FirstOrDefault(a => a.StartsWith(UriPrefix, StringComparison.OrdinalIgnoreCase)) is { } uri)
+            return Uri.UnescapeDataString(uri[UriPrefix.Length..].TrimEnd('/'));
         var i = Array.IndexOf(args, "--run");
         return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }

@@ -18,6 +18,10 @@ public sealed class StoredFinding
     public List<string> Refs { get; set; } = [];
     public string? PreviousId { get; set; }
     public FindingOrigin Origin { get; set; }
+    /// <summary>The reviewer wants the user to decide it (allowed only where reviewerInstructions say so): the author
+    /// may answer `ask` or `reject`, never `fix`.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AskUser { get; set; }
     /// <summary>E.g. "path not found: src/Foo.cs". Shown, never enforced.</summary>
     public List<string> Warnings { get; set; } = [];
 }
@@ -63,6 +67,18 @@ public sealed class DecisionsFile
 
 public sealed class DecisionItem
 {
+    public string Id { get; set; } = "";
+    public UserDecision Decision { get; set; }
+    public string? Comment { get; set; }
+}
+
+/// <summary>
+/// One line of user-answers.jsonl: the user's answer to a finding the author asked them about (`ask`), given in the
+/// GUI while the loop goes on. The GUI is the file's only writer; the CLI passes new answers on to the author.
+/// </summary>
+public sealed class UserAnswer
+{
+    public DateTimeOffset T { get; set; }
     public string Id { get; set; } = "";
     public UserDecision Decision { get; set; }
     public string? Comment { get; set; }

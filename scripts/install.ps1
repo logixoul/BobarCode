@@ -6,7 +6,7 @@
   1. dotnet publish of both exes (self-contained, single-file, win-x64) into dist\
   2. copies dist\ to the install dir (default %LOCALAPPDATA%\Programs\BobarCode)
   3. adds the install dir to the user PATH (so Claude can call bobar-cli)
-  4. adds a Start menu shortcut for bobar.exe
+  4. adds a Start menu shortcut for bobar.exe, and registers its notifications' app id and the bobar: scheme
   5. copies the breview, bplan, bexplore-cleanup and bdiscuss skills to ~\.claude\skills\
      (and to ~\.commandcode\skills\ when Command Code is installed)
 #>
@@ -56,6 +56,20 @@ $sc.WorkingDirectory = $InstallDir
 $sc.Description = "BobarCode: review runs and decisions"
 $sc.Save()
 Write-Host "Start menu shortcut: $lnk"
+
+# Notifications (bobar-cli shows one when the author asks you about findings): the app id they show as, and the
+# bobar: scheme a click opens BobarCode on the run with.
+Copy-Item -Force (Join-Path $root "src\Bobar.App\Assets\icon.png") $InstallDir
+$appId = "HKCU:\Software\Classes\AppUserModelId\BobarCode"
+New-Item -Force $appId | Out-Null
+Set-ItemProperty $appId -Name DisplayName -Value "BobarCode"
+Set-ItemProperty $appId -Name IconUri -Value (Join-Path $InstallDir "icon.png")
+$scheme = "HKCU:\Software\Classes\bobar"
+New-Item -Force "$scheme\shell\open\command" | Out-Null
+Set-ItemProperty $scheme -Name "(default)" -Value "URL:BobarCode"
+Set-ItemProperty $scheme -Name "URL Protocol" -Value ""
+Set-ItemProperty "$scheme\shell\open\command" -Name "(default)" -Value ('"' + (Join-Path $InstallDir "bobar.exe") + '" "%1"')
+Write-Host "Registered BobarCode's notifications and the bobar: scheme."
 
 if (-not $NoSkill) {
     # Claude Code always; Command Code too when it's installed (it doesn't read ~\.claude\skills).

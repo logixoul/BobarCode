@@ -7,8 +7,9 @@ namespace Bobar.Core.Loop;
 /// <summary>Markdown/plain text rendered from the JSON files (never the other way round).</summary>
 public static class Rendering
 {
-    /// <summary>history.md for round k: all earlier rounds' findings with the author's action and reasoning.</summary>
-    public static string History(IReadOnlyList<RoundData> earlier)
+    /// <summary>history.md for round k: all earlier rounds' findings with the author's action and reasoning, and the user's
+    /// answers (<paramref name="answers"/>, from user-answers.jsonl) to the ones the author asked them about.</summary>
+    public static string History(IReadOnlyList<RoundData> earlier, IReadOnlyDictionary<string, UserAnswer>? answers = null)
     {
         var sb = new StringBuilder();
         sb.Append("# Review history\n\n");
@@ -22,18 +23,28 @@ public static class Rendering
             foreach (var f in r.Review.Findings)
             {
                 AppendFinding(sb, f, "###");
-                var resp = r.Response?.Responses.FirstOrDefault(x => x.Id == f.Id);
-                if (resp is null) sb.Append("**Author:** (no response)\n\n");
-                else sb.Append($"**Author: {(resp.Action == AuthorAction.Fix ? "fix" : "reject")}.** {resp.Reasoning}\n\n");
+                sb.Append(AuthorAnswer(r.Response?.Responses.FirstOrDefault(x => x.Id == f.Id), answers));
             }
         }
         return sb.ToString();
+    }
+
+    /// <summary>The author's answer to a finding, for the reviewer: its action and reasoning, and for an `ask` the user's answer if any.</summary>
+    public static string AuthorAnswer(AuthorResponseItem? resp, IReadOnlyDictionary<string, UserAnswer>? answers)
+    {
+        if (resp is null) return "**Author:** (no response)\n\n";
+        if (resp.Action != AuthorAction.Ask) return $"**Author: {resp.Action.Name()}.** {resp.Reasoning}\n\n";
+        var user = answers?.GetValueOrDefault(resp.Id) is { } a
+            ? $"**User: {(a.Decision == UserDecision.Fix ? "fix it" : "don't fix it")}.**{(string.IsNullOrWhiteSpace(a.Comment) ? "" : " " + a.Comment.Trim())}"
+            : "**User:** not answered yet.";
+        return $"**Author: asked the user to decide.** {resp.Reasoning}\n{user}\n\n";
     }
 
     public static void AppendFinding(StringBuilder sb, StoredFinding f, string heading)
     {
         sb.Append($"{heading} {f.Id} [{f.Severity.Name()}] {f.Title}");
         if (f.PreviousId is not null) sb.Append($"   ({(f.Origin == FindingOrigin.Maintained ? "maintained" : "repeated")} from {f.PreviousId})");
+        if (f.AskUser) sb.Append("   (askUser: the reviewer wants the user to decide)");
         sb.Append('\n');
         if (f.Refs.Count > 0) sb.Append(string.Join(", ", f.Refs)).Append('\n');
         foreach (var w in f.Warnings) sb.Append($"(warning: {w})\n");
@@ -60,7 +71,7 @@ public static class Rendering
                 sb.Append(Indent(f.Explanation.Trim(), "  ")).Append('\n');
                 var resp = r.Response?.Responses.FirstOrDefault(x => x.Id == f.Id);
                 if (resp is not null)
-                    sb.Append($"  → Author: {(resp.Action == AuthorAction.Fix ? "FIX" : "REJECT")}. {resp.Reasoning}\n");
+                    sb.Append($"  → Author: {(resp.Action == AuthorAction.Ask ? "ASK THE USER" : resp.Action.Name().ToUpperInvariant())}. {resp.Reasoning}\n");
                 var dec = decisions?.Decisions.FirstOrDefault(d => d.Id == f.Id);
                 if (dec is not null)
                     sb.Append($"  → You: {(dec.Decision == UserDecision.Fix ? "FIX IT" : "DISMISS")}.{(string.IsNullOrWhiteSpace(dec.Comment) ? "" : " " + dec.Comment)}\n");
@@ -183,10 +194,12 @@ public static class PromptBuilder
 
                 {i.Instructions.Trim()}
 
+                {AskUserRule}
+
                 """);
         }
         if (i.Round >= 2) AppendEarlierFindings(sb, i.Round, i.RejectedLastRound, "in the history");
-        AppendOutput(sb, i.Output);
+        AppendOutput(sb, i.Output, askUser: !string.IsNullOrWhiteSpace(i.Instructions));
         sb.Append("""
 
             ## The author's description of the change
@@ -246,7 +259,8 @@ public static class PromptBuilder
     /// Round k ≥ 2 sent into the reviewer's round k-1 session: it already has the instructions, the
     /// description and what it read, so this only carries what's new: the delta and the author's responses.
     /// </summary>
-    public static string Resume(int round, string diffPath, string deltaPath, string historyPath, RoundData last, IReadOnlyList<string> rejectedLast, OutputStyle output, string instructions = "")
+    public static string Resume(int round, string diffPath, string deltaPath, string historyPath, RoundData last, IReadOnlyList<string> rejectedLast, OutputStyle output, string instructions = "",
+        IReadOnlyDictionary<string, UserAnswer>? answers = null)
     {
         var sb = new StringBuilder();
         sb.Append($"""
@@ -268,8 +282,7 @@ public static class PromptBuilder
             foreach (var f in last.Review.Findings)
             {
                 sb.Append($"### {f.Id} [{f.Severity.Name()}] {f.Title}\n");
-                var resp = last.Response?.Responses.FirstOrDefault(x => x.Id == f.Id);
-                sb.Append(resp is null ? "**Author:** (no response)\n\n" : $"**Author: {(resp.Action == AuthorAction.Fix ? "fix" : "reject")}.** {resp.Reasoning}\n\n");
+                sb.Append(Rendering.AuthorAnswer(last.Response?.Responses.FirstOrDefault(x => x.Id == f.Id), answers));
             }
         // Config is read fresh each round, so the current instructions replace whatever the session saw.
         sb.Append(string.IsNullOrWhiteSpace(instructions)
@@ -287,12 +300,17 @@ public static class PromptBuilder
 
               {instructions.Trim()}
 
+              {AskUserRule}
+
 
               """);
         AppendEarlierFindings(sb, round, rejectedLast, "above");
-        AppendOutput(sb, output);
+        AppendOutput(sb, output, askUser: !string.IsNullOrWhiteSpace(instructions));
         return sb.ToString();
     }
+
+    /// <summary>When the user's instructions may set `askUser` (only in a review with instructions).</summary>
+    private const string AskUserRule = "If these instructions say the user wants to decide some kind of finding themselves, set `\"askUser\": true` on each finding of that kind: the author then can't just fix it, and asks the user. Set it only for the kinds of findings these instructions name; otherwise omit it.";
 
     private static void AppendEarlierFindings(StringBuilder sb, int round, IReadOnlyList<string> rejectedLast, string where)
     {
@@ -306,12 +324,15 @@ public static class PromptBuilder
 
             If a finding the author said they fixed is not actually fixed, report it again with its `previousId`. Don't re-report findings that were fixed correctly. Problems that are new (including ones the fixes introduced) get no `previousId`.
 
+            Findings the author asked the user to decide are the user's call: don't report them again, whether or not the user has answered yet. Where the user answered "fix it", check the fix like any other.
+
             Later rounds are not a reason to dig deeper: a new finding should be as serious as one you'd have reported in round 1, not a smaller and smaller edge case. Problems the fixes introduced still count.
 
             """);
     }
 
-    private static void AppendOutput(StringBuilder sb, OutputStyle style, bool explore = false)
+    /// <param name="askUser">The user's instructions may ask for `askUser` (see <see cref="AskUserRule"/>).</param>
+    private static void AppendOutput(StringBuilder sb, OutputStyle style, bool explore = false, bool askUser = false)
     {
         if (style == OutputStyle.Tool)
         {
@@ -319,7 +340,7 @@ public static class PromptBuilder
             sb.Append($"""
                 ## Output
 
-                Report each finding by calling the `{Reviewers.PiReviewer.ReportTool}` tool, once per finding, as soon as you have checked it. Don't save them up for the end: {why}. A reported finding can't be taken back, so check it against the code first. The tool takes the finding's `severity` (bug|risk|design|nit), `title`, `explanation`, `refs` and, only when {(explore ? "re-proposing a rejected idea" : "repeating an earlier finding")}, `previousId`. It replies with the finding's id. If it reports an error, correct the call and make it again.
+                Report each finding by calling the `{Reviewers.PiReviewer.ReportTool}` tool, once per finding, as soon as you have checked it. Don't save them up for the end: {why}. A reported finding can't be taken back, so check it against the code first. The tool takes the finding's `severity` (bug|risk|design|nit), `title`, `explanation`, `refs`, only when {(explore ? "re-proposing a rejected idea" : "repeating an earlier finding")} `previousId`{(askUser ? ", and only where the user's instructions ask for it, `askUser`" : "")}. It replies with the finding's id. If it reports an error, correct the call and make it again.
 
                 When you have reported everything, your final message is just `DONE`. If you find no problems, report nothing and reply `DONE`.
 
@@ -344,6 +365,13 @@ public static class PromptBuilder
               {"findings": [{"severity": "bug|risk|design|nit", "title": "`Symbol`: short summary", "explanation": "what to change, why, and how big the change is", "refs": ["src/Foo.cs:42"], "previousId": "P3 (only when re-proposing a rejected idea; omit otherwise)"}]}
 
               If you find nothing worth reporting, return {"findings": []}.
+
+              """
+            : askUser
+            ? """
+              {"findings": [{"severity": "bug|risk|design|nit", "title": "short summary", "explanation": "what is wrong, why, and what to do instead", "refs": ["src/Foo.cs:42"], "previousId": "R1.3 (only when repeating an earlier finding; omit otherwise)", "askUser": true}]}
+
+              `askUser` only where the user's instructions ask for it; omit it otherwise. If you find no problems, return {"findings": []}.
 
               """
             : """

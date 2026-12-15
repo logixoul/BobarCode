@@ -33,6 +33,7 @@ public sealed partial class FindingViewModel(FindingRow f) : ObservableObject
     public bool CanExpand => HasExplanation || HasRefs || HasOrigin || HasAuthorReasoning || HasUserDecision;
     public bool IsFixed => Row.Action is "fixed" or "fixing" or "accepted" or "accepting" or "chosen";
     public bool IsRejected => Row.Action == "rejected";
+    public bool IsAsked => Row.Action is "asked" or "asking";
     public bool IsBug => Row.Severity == Core.Model.Severity.Bug;
     public bool IsRisk => Row.Severity == Core.Model.Severity.Risk;
     public bool IsDesign => Row.Severity == Core.Model.Severity.Design;
@@ -111,6 +112,8 @@ public sealed partial class RoundRowViewModel(int number, Action<RoundRowViewMod
     [ObservableProperty] public partial string ReviewerNote { get; set; } = "";
     [ObservableProperty] public partial string FixText { get; set; } = "";
     [ObservableProperty] public partial string RejectText { get; set; } = "";
+    /// <summary>"ask 2": findings the author handed to the user.</summary>
+    [ObservableProperty] public partial string AskText { get; set; } = "";
     [ObservableProperty] public partial string AuthorNote { get; set; } = "";
     [ObservableProperty] public partial string Time { get; set; } = "";
     [ObservableProperty] public partial string Cost { get; set; } = "";
@@ -137,6 +140,7 @@ public sealed partial class RoundRowViewModel(int number, Action<RoundRowViewMod
         ReviewerNote = r.ReviewerNote;
         FixText = r.Fix > 0 ? $"fix {r.Fix}" : "";
         RejectText = r.Reject > 0 ? $"reject {r.Reject}" : "";
+        AskText = r.Ask > 0 ? $"ask {r.Ask}" : "";
         AuthorNote = r.AuthorNote;
         Time = r.Time;
         Cost = r.Cost;

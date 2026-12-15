@@ -21,6 +21,8 @@ public sealed class EngineOptions
     public TextWriter Progress { get; init; } = TextWriter.Null;
     /// <summary>Called when a run starts awaiting decisions and openGuiOnDecisions is on.</summary>
     public Action<RunPaths>? LaunchGui { get; init; }
+    /// <summary>Shows a desktop notification (title, text) for the run: when the author first asks the user about findings.</summary>
+    public Action<RunPaths, string, string>? Notify { get; init; }
     public TimeSpan WaitPollInterval { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>How often a command holding run.lock checks for cancel.request.</summary>
     public TimeSpan CancelPollInterval { get; init; } = TimeSpan.FromMilliseconds(250);
@@ -241,6 +243,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             Round = k,
             Fix = SeverityCounts.Of(response.Responses.Where(x => x.Action == AuthorAction.Fix).Select(x => sevById[x.Id])),
             Rejected = response.Responses.Count(x => x.Action == AuthorAction.Reject),
+            Asked = response.Responses.Count(x => x.Action == AuthorAction.Ask),
         });
     }
 
@@ -271,7 +274,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var review = RunReader.LoadRound(run, k).Review;
         if (review is null) return Fail($"round-{k}/review.json is missing or unreadable", run.RunId, k);
         var ids = review.Findings.Select(f => f.Id).ToList();
-        var v = Validation.Response(responseText, ids);
+        var v = Validation.Response(responseText, ids, review.Findings.Where(f => f.AskUser).Select(f => f.Id).ToHashSet());
         if (!v.Ok) return CliOutput.InvalidResponse(s, k, ids, ctx.Redactor.Apply(v.ErrorText));
         var response = v.Value!;
 
@@ -279,9 +282,15 @@ public sealed partial class ReviewEngine(EngineOptions options)
         ct = watch.Token;
         return await Guarded(ctx, k, async () =>
         {
+            // Asks not already declared with `review verdicts --ask` (which notified then).
+            var declared = LiveRound.ParseVerdicts(RunFiles.ReadShared(run.Round(k).Verdicts), null);
+            var newAsks = response.Responses.Where(x => x.Action == AuthorAction.Ask && declared.GetValueOrDefault(x.Id) != AuthorAction.Ask).Select(x => x.Id).ToList();
             RecordResponse(ctx, k, response, review);
+            NotifyQuestions(ctx.State, run, review.Findings.Where(f => newAsks.Contains(f.Id)).ToList());
 
-            var (step, reason) = LoopRules.Decide(k, ctx.State.MaxRounds, review.Findings, response.Responses);
+            var pending = UserQuestions.Load(run, ctx.State, RunReader.LoadRounds(run, ctx.State)).Pending.Select(a => a.Finding.Id).ToList();
+            var userFixes = ctx.State.Delivered.Where(d => d.Round == k).Sum(d => d.Fix.Count);
+            var (step, reason) = LoopRules.Decide(k, ctx.State.MaxRounds, review.Findings, response.Responses, userFixes, pending.Count);
             switch (step)
             {
                 case AfterResponse.AwaitDecisions:
@@ -290,13 +299,17 @@ public sealed partial class ReviewEngine(EngineOptions options)
                         T = Now,
                         Round = k,
                         Reason = reason!.Value,
-                        Ids = response.Responses.Where(x => x.Action == AuthorAction.Reject).Select(x => x.Id).ToList(),
+                        Ids = [.. response.Responses.Where(x => x.Action == AuthorAction.Reject).Select(x => x.Id), .. pending],
+                        Asked = pending,
                     });
                     if (config.OpenGuiOnDecisions) TryLaunchGui(run);
-                    return CliOutput.Awaiting(ctx.State, decisionsWritten: false);
+                    return WithAnswers(ctx, k, CliOutput.Awaiting(ctx.State, decisionsWritten: false), inLoop: false);
                 case AfterResponse.DoneCap:
                     ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Cap, Message = "round cap reached; the last fixes were not re-reviewed" });
-                    return CliOutput.Finished(ctx.State);
+                    return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
+                case AfterResponse.DoneSettled:
+                    ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Decided, Message = "the author handed the last findings to the user, who decided them" });
+                    return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
                 default:
                     return await ReviewRoundAsync(ctx, k + 1, ct);
             }
@@ -337,9 +350,12 @@ public sealed partial class ReviewEngine(EngineOptions options)
                     if (s.Finished is not null) continue;
                     if (s.Decisions is null) EventLog.Append(run, RunActions.Submitted(d!, o.Time), redactor);
                     EventLog.Append(run, new RunFinished { T = Now, Outcome = Outcome.Decided, Message = "the user decided" }, redactor);
+                    // Answers given during the loop that the author doesn't have yet (e.g. sent just before the loop ended).
+                    var undelivered = Deliver(run, RunReader.LoadState(run), s.Awaiting!.Round, redactor);
+                    s = RunReader.LoadState(run);
+                    var decided = CliOutput.Decided(s, RunReader.LoadRounds(run, s), d!);
+                    return undelivered.Length == 0 ? decided : decided with { Body = undelivered + decided.Body };
                 }
-                s = RunReader.LoadState(run);
-                return CliOutput.Decided(s, RunReader.LoadRounds(run, s), d!);
             }
             await Task.Delay(o.WaitPollInterval, ct);
         }
@@ -452,6 +468,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             var sb = new System.Text.StringBuilder();
             sb.Append($"### {f.Str("id")} [{f.Str("severity")}] {f.Str("title")}");
             if (f.Str("previousId") is { } prev) sb.Append($"   (repeats {prev})");
+            if (f["askUser"] is System.Text.Json.Nodes.JsonValue av && av.TryGetValue<bool>(out var ask) && ask) sb.Append("   (askUser: the user decides; answer ask or reject)");
             sb.Append('\n');
             if (f["refs"] is System.Text.Json.Nodes.JsonArray refs && refs.Count > 0)
                 sb.Append(string.Join(", ", refs.Select(x => x?.ToString()))).Append('\n');
@@ -477,8 +494,9 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// earlier one per id. Lock-free, so it works while a streaming reviewer is still on the round. It never
     /// affects the loop: `next --response` is still the author's answer.
     /// </summary>
-    public CommandResult Verdicts(string runRef, IReadOnlyList<string> fix, IReadOnlyList<string> reject)
+    public CommandResult Verdicts(string runRef, IReadOnlyList<string> fix, IReadOnlyList<string> reject, IReadOnlyList<string>? ask = null)
     {
+        ask ??= [];
         var run = RunReader.Resolve(Paths, runRef, out var err);
         if (run is null) return Fail(err!);
         var s = RunReader.LoadState(run);
@@ -486,27 +504,34 @@ public sealed partial class ReviewEngine(EngineOptions options)
         CommandResult Invalid(string why) => new(Statuses.InvalidVerdicts, run.RunId, s.CurrentRound?.Number,
             $"The verdicts were not recorded: {why}\n\nThey only feed the GUI, so carry on either way; {final} is what counts.\n", 2);
 
-        if (fix.Count + reject.Count == 0) return Invalid("pass --fix and/or --reject with finding ids.");
+        if (fix.Count + reject.Count + ask.Count == 0) return Invalid("pass --fix, --reject and/or --ask with finding ids.");
+        if (s.IsExplore && ask.Count > 0) return Invalid("an exploration has no --ask: accept or reject each finding.");
         if (s.Finished is not null || s.Awaiting is not null || s.CurrentRound is not { Response: null } r)
             return Invalid("no round is waiting for your answer.");
-        var known = r.Review is not null
-            ? RunReader.LoadRound(run, r.Number).Review?.Findings.Select(f => f.Id).ToList() ?? []
-            : LiveRound.Load(run, s, RunReader.LoadRounds(run, s))?.Streamed.Select(f => f.Id).ToList() ?? [];
-        var unknown = fix.Concat(reject).Where(id => !known.Contains(id)).Distinct().ToList();
+        var findings = r.Review is not null
+            ? RunReader.LoadRound(run, r.Number).Review?.Findings ?? []
+            : LiveRound.Load(run, s, RunReader.LoadRounds(run, s))?.Streamed ?? [];
+        var known = findings.Select(f => f.Id).ToList();
+        var unknown = fix.Concat(reject).Concat(ask).Where(id => !known.Contains(id)).Distinct().ToList();
         if (unknown.Count > 0)
             return Invalid($"round {r.Number} has no finding {string.Join(", ", unknown)}{(known.Count == 0 ? " (none so far)" : $" (it has {string.Join(", ", known)})")}.");
-        var both = fix.Intersect(reject).ToList();
-        if (both.Count > 0) return Invalid($"{string.Join(", ", both)} is both fixed and rejected.");
+        var twice = fix.Intersect(reject).Concat(fix.Intersect(ask)).Concat(reject.Intersect(ask)).Distinct().ToList();
+        if (twice.Count > 0) return Invalid($"{string.Join(", ", twice)} is given more than one verdict.");
+        var flagged = findings.Where(f => f.AskUser && fix.Contains(f.Id)).Select(f => f.Id).ToList();
+        if (flagged.Count > 0) return Invalid($"the reviewer flagged {string.Join(", ", flagged)} askUser, so the user decides: --ask (or --reject if it's wrong), not --fix.");
 
         var redactor = KeysEnv.Load(Paths.KeysFile).Redactor();
-        try { RunFiles.AppendLine(run.Round(r.Number).Verdicts, LiveRound.VerdictLine(Now, fix.Distinct(), reject.Distinct()), redactor); }
+        var before = LiveRound.ParseVerdicts(RunFiles.ReadShared(run.Round(r.Number).Verdicts), null);
+        try { RunFiles.AppendLine(run.Round(r.Number).Verdicts, LiveRound.VerdictLine(Now, fix.Distinct(), reject.Distinct(), ask.Distinct()), redactor); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return Invalid(redactor.Apply(ex.Message));
         }
+        NotifyQuestions(s, run, findings.Where(f => ask.Contains(f.Id) && before.GetValueOrDefault(f.Id) != AuthorAction.Ask).ToList());
         var parts = new List<string>();
         if (fix.Count > 0) parts.Add($"{(s.IsExplore ? "accept" : "fix")} {string.Join(", ", fix.Distinct())}");
         if (reject.Count > 0) parts.Add($"reject {string.Join(", ", reject.Distinct())}");
+        if (ask.Count > 0) parts.Add($"ask the user about {string.Join(", ", ask.Distinct())} (BobarCode shows them the question now)");
         var then = s.IsExplore
             ? $"This is for display only: edit nothing until `{CliOutput.Cli} explore finish` returns `done`."
             : "Now apply the fixes.";
@@ -643,7 +668,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             RunFiles.WriteText(rp.Tree, tree + "\n", ctx.Redactor);
             RunFiles.WriteText(rp.Diff, diff, ctx.Redactor);
             RunFiles.WriteText(rp.Delta, delta, ctx.Redactor);
-            RunFiles.WriteText(rp.History, Rendering.History(earlier), ctx.Redactor);
+            RunFiles.WriteText(rp.History, Rendering.History(earlier, UserQuestions.Load(run, ctx.State, earlier).Answers), ctx.Redactor);
             deltaPath = rp.Delta;
             historyPath = rp.History;
         }
@@ -696,7 +721,8 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var idPrefix = explore is null ? $"R{k}" : "E";
         // Round k ≥ 2 continues the reviewer's previous session, so it doesn't explore the repo again.
         var resumeId = k >= 2 ? ctx.State.Rounds.FirstOrDefault(r => r.Number == k - 1)?.Review?.SessionId : null;
-        var prompt = resumeId is null ? FreshPrompt() : PromptBuilder.Resume(k, rp.Diff, deltaPath!, historyPath!, earlier[^1], rejectedLast, style, ctx.Config.ReviewerInstructions);
+        var prompt = resumeId is null ? FreshPrompt() : PromptBuilder.Resume(k, rp.Diff, deltaPath!, historyPath!, earlier[^1], rejectedLast, style, ctx.Config.ReviewerInstructions,
+            UserQuestions.Load(run, ctx.State, earlier).Answers);
         RunFiles.WriteText(rp.Prompt, prompt, ctx.Redactor);
 
         // An exploration's previousId names one of the past rejections listed in its prompt.
@@ -770,6 +796,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
                     Refs = refs,
                     PreviousId = f.PreviousId,
                     Origin = origins[i],
+                    AskUser = f.AskUser && explore is null,
                     Warnings = warnings,
                 };
             }).ToList(),
@@ -801,9 +828,9 @@ public sealed partial class ReviewEngine(EngineOptions options)
         if (review.Findings.Count == 0)
         {
             ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Clean, Message = $"no findings in round {k}" });
-            return CliOutput.Finished(ctx.State);
+            return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
         }
-        return CliOutput.Findings(ctx.State, review);
+        return WithAnswers(ctx, k, CliOutput.Findings(ctx.State, review), inLoop: true);
     }
 
     private sealed record Checked<T>(ReviewerResult Res, T Value, TokenUsage Usage, int Searches, TimeSpan Duration, bool Repaired);
@@ -1021,6 +1048,49 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var run = Paths.Run(RunIds.New(name, Now, id => Directory.Exists(Paths.Run(id).Dir)));
         Directory.CreateDirectory(run.Dir);
         return run;
+    }
+
+    /// <summary>
+    /// Puts the user's answers that the author doesn't have yet (user-answers.jsonl) at the top of <paramref name="r"/>
+    /// and records them as delivered with round <paramref name="k"/>.
+    /// </summary>
+    /// <param name="inLoop">More rounds follow: the author applies the fix answers along with this round's fixes.</param>
+    private CommandResult WithAnswers(Ctx ctx, int k, CommandResult r, bool inLoop)
+    {
+        var list = UserQuestions.Load(ctx.Run, ctx.State, RunReader.LoadRounds(ctx.Run, ctx.State)).Undelivered;
+        if (list.Count == 0) return r;
+        ctx.Append(Delivered(k, list));
+        return r with { Body = CliOutput.UserAnswers(list, inLoop) + r.Body };
+    }
+
+    /// <summary><see cref="WithAnswers"/> for `wait`, which appends under its own lock: the text, or "" when there is nothing new.</summary>
+    private string Deliver(RunPaths run, RunState s, int k, Redactor redactor)
+    {
+        var list = UserQuestions.Load(run, s, RunReader.LoadRounds(run, s)).Undelivered;
+        if (list.Count == 0) return "";
+        EventLog.Append(run, Delivered(k, list), redactor);
+        return CliOutput.UserAnswers(list, inLoop: false);
+    }
+
+    private AnswersDelivered Delivered(int k, List<(AskedFinding Asked, UserAnswer Answer)> list) => new()
+    {
+        T = Now,
+        Round = k,
+        Fix = list.Where(x => x.Answer.Decision == UserDecision.Fix).Select(x => x.Answer.Id).ToList(),
+        Dismiss = list.Where(x => x.Answer.Decision == UserDecision.Dismiss).Select(x => x.Answer.Id).ToList(),
+    };
+
+    /// <summary>A desktop notification that the author asked the user about <paramref name="asked"/>. Best effort.</summary>
+    private void NotifyQuestions(RunState s, RunPaths run, IReadOnlyList<StoredFinding> asked)
+    {
+        if (asked.Count == 0 || o.Notify is null) return;
+        var title = asked.Count == 1 ? "BobarCode: a question for you" : $"BobarCode: {asked.Count} questions for you";
+        var text = $"{s.Name}: " + string.Join("; ", asked.Select(f => f.Title));
+        try { o.Notify(run, title, text.Length <= 200 ? text : text[..197] + "…"); }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            o.Progress.WriteLine($"(could not show a notification: {ex.Message})");
+        }
     }
 
     /// <summary>True when the GUI was launched (or brought to the front) on the run.</summary>

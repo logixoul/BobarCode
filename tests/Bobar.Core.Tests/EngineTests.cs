@@ -245,7 +245,7 @@ public class EngineTests
     [InlineData("""{"responses":[{"id":"R1.9","action":"fix","reasoning":""}]}""", "not a finding of this round")]
     [InlineData("""{"responses":[]}""", "missing responses for: R1.1")]
     [InlineData("""{"responses":[{"id":"R1.1","action":"fix"},{"id":"R1.1","action":"fix"}]}""", "more than once")]
-    [InlineData("""{"responses":[{"id":"R1.1","action":"maybe"}]}""", "must be \"fix\" or \"reject\"")]
+    [InlineData("""{"responses":[{"id":"R1.1","action":"maybe"}]}""", "must be \"fix\", \"reject\" or \"ask\"")]
     [InlineData("""{"responses":[{"id":"R1.1","action":"reject","reasoning":" "}]}""", "a reject needs a reasoning")]
     [InlineData("not json", "not valid JSON")]
     public async Task Invalid_response_exits_2_and_consumes_no_round(string json, string error)

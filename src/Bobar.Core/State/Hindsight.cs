@@ -51,7 +51,7 @@ public sealed record HindsightView(int Usefulness, string Anchor, IReadOnlyList<
         HindsightRow Row(HindsightItem i)
         {
             var answered = answers.TryGetValue(i.Id, out var a);
-            var action = !answered ? "" : a!.Action == AuthorAction.Fix ? "fix" : "reject";
+            var action = !answered ? "" : a!.Action.Name();
             var reasoning = answered ? a!.Reasoning?.Trim() ?? "" : "";
             var dec = SummaryTable.DecisionText(decisions, i.Id);
             return byId.TryGetValue(i.Id, out var f)

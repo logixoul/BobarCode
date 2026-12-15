@@ -22,7 +22,9 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
     public SummaryTableViewModel Table => _table ??= new(ToggleActivity);
     public HindsightViewModel Hindsight { get; } = new();
     private List<RoundData> _rounds = [];
+    /// <summary>decisions.json merged with the answers given during the loop, for display.</summary>
     private DecisionsFile? _decisions;
+    private DecisionsFile? _decisionsFile;
 
     [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty] public partial string Subtitle { get; set; } = "";
@@ -43,6 +45,12 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
     [ObservableProperty] public partial Avalonia.Media.IBrush BadgeBrush { get; set; } = Avalonia.Media.Brushes.Gray;
     [ObservableProperty] public partial bool ShowDecisions { get; set; }
     [ObservableProperty] public partial DecisionsViewModel? Decisions { get; set; }
+    private AskedQuestionsViewModel? _questions;
+    /// <summary>The author's questions during the loop (`ask`), answered one by one while it goes on.</summary>
+    public AskedQuestionsViewModel Questions => _questions ??= new(Paths, () => main.Redactor, main.Refresh);
+    [ObservableProperty] public partial bool ShowQuestions { get; set; }
+    private long _answersLength = -1;
+    private UserQuestions _userQuestions = UserQuestions.None;
     [ObservableProperty] public partial string Banner { get; set; } = "";
 
     private static string CommitsLabel(RunStarted st) => st.Commits.Count switch
@@ -99,17 +107,26 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
             ? "Your decisions are submitted. The author's session picks them up with `bobar-cli review wait`; if it's gone, run that yourself or tell Claude."
             : "";
 
-        // decisions.json can land before its event (Submit couldn't take run.lock), so its arrival also reloads.
-        if (s.Events.Count != _eventCount || decisionsWritten != (_decisions is not null))
+        // decisions.json can land before its event (Submit couldn't take run.lock), so its arrival also reloads; so do the
+        // user's answers during the loop (user-answers.jsonl), which have no event until the author gets them.
+        var answersLength = Length(Paths.UserAnswers);
+        if (s.Events.Count != _eventCount || decisionsWritten != (_decisionsFile is not null) || answersLength != _answersLength)
         {
             _eventCount = s.Events.Count;
+            _answersLength = answersLength;
             _rounds = RunReader.LoadRounds(Paths, s);
-            _decisions = RunReader.LoadDecisions(Paths);
+            _decisionsFile = RunReader.LoadDecisions(Paths);
+            _userQuestions = UserQuestions.Load(Paths, s, _rounds);
+            _decisions = _userQuestions.MergedWith(_decisionsFile);
             HasExchange = _rounds.Any(r => r.Review is not null);
             var h = s.Hindsight is null ? null : RunReader.LoadHindsight(Paths);
             Hindsight.Update(s.WantsHindsight, h is null ? null : HindsightView.Build(h, _rounds, _decisions));
         }
-        Table.Update(SummaryTable.Build(s, _rounds, DateTimeOffset.Now, LastActivity(s), LiveCost(s), _decisions, Live(s)));
+        var live = Live(s);
+        ShowQuestions = s.Finished is null && s.Phase != RunPhase.AwaitingDecisions && !s.IsExplore;
+        if (ShowQuestions) Questions.Update(s, _rounds, live, _userQuestions);
+        ShowQuestions = ShowQuestions && Questions.HasCards;
+        Table.Update(SummaryTable.Build(s, _rounds, DateTimeOffset.Now, LastActivity(s), LiveCost(s), _decisions, live));
         UpdateActivity();
     }
 

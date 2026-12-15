@@ -5,7 +5,7 @@ using Bobar.Core.Model;
 namespace Bobar.Core.Loop;
 
 /// <summary>A reviewer finding as validated, before the CLI assigns its id.</summary>
-public sealed record RawFinding(Severity Severity, string Title, string Explanation, List<string> Refs, string? PreviousId);
+public sealed record RawFinding(Severity Severity, string Title, string Explanation, List<string> Refs, string? PreviousId, bool AskUser = false);
 
 public sealed record Validated<T>(T? Value, List<string> Errors)
 {
@@ -17,7 +17,7 @@ public static class Validation
 {
     /// <summary>The reviewer JSON schema (also passed to Claude's --json-schema).</summary>
     public const string ReviewerSchema = """
-        {"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["bug","risk","design","nit"]},"title":{"type":"string"},"explanation":{"type":"string"},"refs":{"type":"array","items":{"type":"string"}},"previousId":{"type":"string"}},"required":["severity","title","explanation","refs"],"additionalProperties":false}}},"required":["findings"],"additionalProperties":false}
+        {"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["bug","risk","design","nit"]},"title":{"type":"string"},"explanation":{"type":"string"},"refs":{"type":"array","items":{"type":"string"}},"previousId":{"type":"string"},"askUser":{"type":"boolean"}},"required":["severity","title","explanation","refs"],"additionalProperties":false}}},"required":["findings"],"additionalProperties":false}
         """;
 
     /// <summary>
@@ -79,19 +79,29 @@ public static class Validation
                 }
                 else errors.Add($"{at}.previousId must be a string");
             }
-            list.Add(new RawFinding(sev, title?.Trim() ?? "", expl?.Trim() ?? "", refs, prev));
+            var askUser = false;
+            switch (f["askUser"])
+            {
+                case null: break;
+                case JsonValue av when av.TryGetValue<bool>(out var ab): askUser = ab; break;
+                default: errors.Add($"{at}.askUser must be true or false (or omitted)"); break;
+            }
+            list.Add(new RawFinding(sev, title?.Trim() ?? "", expl?.Trim() ?? "", refs, prev, askUser));
         }
         return new(errors.Count == 0 ? list : null, errors);
     }
 
-    /// <summary>The author's response must answer exactly the round's ids, each once (§7).</summary>
-    public static Validated<ResponseFile> Response(string text, IReadOnlyList<string> roundIds)
+    /// <summary>
+    /// The author's response must answer exactly the round's ids, each once (§7). `ask` hands a finding to the user; a
+    /// finding the reviewer flagged <paramref name="askUser"/> can't be answered `fix` (only `ask` or `reject`).
+    /// </summary>
+    public static Validated<ResponseFile> Response(string text, IReadOnlyList<string> roundIds, IReadOnlySet<string>? askUser = null)
     {
         var node = Parse(text, out var err);
-        return err is not null ? new(null, [err]) : Response(node, roundIds);
+        return err is not null ? new(null, [err]) : Response(node, roundIds, askUser ?? new HashSet<string>(), allowAsk: true);
     }
 
-    private static Validated<ResponseFile> Response(JsonNode? node, IReadOnlyList<string> roundIds)
+    private static Validated<ResponseFile> Response(JsonNode? node, IReadOnlyList<string> roundIds, IReadOnlySet<string> askUser, bool allowAsk)
     {
         if (node is not JsonObject root || root["responses"] is not JsonArray arr)
             return new(null, ["expected {\"responses\": [{\"id\", \"action\", \"reasoning\"}, ...]}"]);
@@ -112,9 +122,13 @@ public static class Validation
             AuthorAction action = default;
             if (actionText == "fix") action = AuthorAction.Fix;
             else if (actionText == "reject") action = AuthorAction.Reject;
-            else errors.Add($"{at}.action must be \"fix\" or \"reject\" (got {Show(o["action"])})");
+            else if (actionText == "ask" && allowAsk) action = AuthorAction.Ask;
+            else errors.Add($"{at}.action must be {(allowAsk ? "\"fix\", \"reject\" or \"ask\"" : "\"fix\" or \"reject\"")} (got {Show(o["action"])})");
             var reasoning = Str(o, "reasoning")?.Trim() ?? "";
             if (action == AuthorAction.Reject && reasoning.Length == 0) errors.Add($"{at} (\"{id}\"): a reject needs a reasoning");
+            if (action == AuthorAction.Ask && reasoning.Length == 0) errors.Add($"{at} (\"{id}\"): an ask needs a reasoning: what the user is deciding, and your view");
+            if (action == AuthorAction.Fix && actionText == "fix" && askUser.Contains(id))
+                errors.Add($"{at} (\"{id}\"): the reviewer flagged this finding askUser, so the user decides it: answer \"ask\" (or \"reject\" if the finding is wrong), not \"fix\"");
             items.Add(new AuthorResponseItem { Id = id, Action = action, Reasoning = reasoning });
         }
         var missing = roundIds.Where(id => !seen.Contains(id)).ToList();
@@ -133,7 +147,7 @@ public static class Validation
     {
         var node = Parse(text, out var err);
         if (err is not null) return new(null, [err]);
-        var v = Response(node, ids);
+        var v = Response(node, ids, new HashSet<string>(), allowAsk: false);
         var errors = new List<string>(v.Errors);
         var root = node as JsonObject;
         var chosen = new List<string>();
