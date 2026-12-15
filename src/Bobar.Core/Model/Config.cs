@@ -53,12 +53,12 @@ public sealed class AppConfig
             ["openrouter/openai/gpt-6.1-terra"] = new Price { Input = 1, Output = 5, CacheRead = 0.05, CacheWrite = 1.25 },
             ["openrouter/openai/gpt-6-luna"] = new Price { Input = 0.1, Output = 0.5, CacheRead = 0.01, CacheWrite = 0.125 },
             ["openrouter/google/gemini-4-neon"] = new Price { Input = 3, Output = 15, CacheRead = 0.15 },
-            // Command Code Pro: the plan's per-token credit rates (DeepSeek at its peak price; off-peak may be half).
+            // Command Code Pro: the plan's per-token credit rates (DeepSeek at its peak price; off-peak is half).
             ["commandcode/gpt-6.2-sol"] = new Price { Input = 2, Output = 10, CacheRead = 0.1, CacheWrite = 2.5 },
             ["commandcode/gpt-6.1-terra"] = new Price { Input = 1, Output = 5, CacheRead = 0.05, CacheWrite = 1.25 },
             ["commandcode/zai-org/GLM-5.3"] = new Price { Input = 1.4, Output = 4.4, CacheRead = 0.26 },
             ["commandcode/Qwen/Qwen4-Max"] = new Price { Input = 1.5, Output = 4.5, CacheRead = 0.075, CacheWrite = 1.875 },
-            ["commandcode/deepseek/deepseek-v4.1-flash-fast"] = new Price { Input = 0.16, Output = 0.58, CacheRead = 0.016 },
+            ["commandcode/deepseek/deepseek-v4.1-flash-fast"] = new Price { Input = 0.32, Output = 1.16, CacheRead = 0.032 },
             ["commandcode/amazon/ergo-1.0"] = new Price { Input = 1, Output = 3, CacheRead = 0.03, CacheWrite = 1.25 },
             ["commandcode/xiaomi/mimo-v2.6-pro"] = new Price { Input = 0.435, Output = 0.87, CacheRead = 0.0036 },
             ["commandcode/xiaomi/mimo-v2.6-flash"] = new Price { Input = 0.14, Output = 0.28, CacheRead = 0.0028 },

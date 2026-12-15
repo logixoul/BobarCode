@@ -114,7 +114,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
                   "id": "deepseek/deepseek-v4.1-flash-fast", "name": "DeepSeek V4.1 Flash Fast (Command Code)", "reasoning": true, "input": ["text", "image"],
                   "contextWindow": 1048576, "maxTokens": 262144,
                   "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 0.16, "output": 0.58, "cacheRead": 0.016, "cacheWrite": 0 }
+                  "cost": { "input": 0.32, "output": 1.16, "cacheRead": 0.032, "cacheWrite": 0 }
                 },
                 {
                   "id": "amazon/ergo-1.0", "name": "Amazon Ergo 1.0 (Command Code)", "reasoning": true, "input": ["text"],
