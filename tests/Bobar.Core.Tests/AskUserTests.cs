@@ -164,6 +164,7 @@ public class AskUserTests
         Assert.Single(env.Notifications); // declared already, so no second notification
         Assert.Equal("decided", r2.Status);
         Assert.Equal(Outcome.Decided, State(env, r1).Finished!.Outcome);
+        Assert.Contains("The author handed the last findings to the user, who decided them. Done.", Summary.Lines(State(env, r1)));
         Assert.Contains("R1.1 [design] Rename it: DON'T FIX", r2.Body);
         Assert.Contains("Leave it.", r2.Body);
     }

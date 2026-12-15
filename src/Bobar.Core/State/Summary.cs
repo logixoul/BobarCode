@@ -140,6 +140,8 @@ public static class Summary
                         case Outcome.Clean when s.IsExplore: lines.Add(Line("Nothing to report. Done.")); break;
                         case Outcome.Clean: lines.Add(Line("The review is clean. Done.")); break;
                         case Outcome.Cap: lines.Add(Line($"Round cap ({s.MaxRounds}) reached; the author's last fixes were not re-reviewed. Done.")); break;
+                        // A run settled by the user's answers during the loop; one decided at the end has its decisions line.
+                        case Outcome.Decided when s.Decisions is null: lines.Add(Line($"{Capitalize(e.Message)}. Done.")); break;
                         case Outcome.Cancelled: lines.Add(Line(string.IsNullOrWhiteSpace(e.Message) ? "Cancelled." : $"Cancelled: {e.Message}")); break;
                         case Outcome.Error: lines.Add(Line($"Error: {e.Message}")); break;
                     }

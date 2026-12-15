@@ -115,6 +115,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     public string Refs { get; }
     public bool HasRefs => Refs.Length > 0;
     public string AuthorReasoning { get; }
+    /// <summary>Built with the author's response for its last finding (not just a declared verdict).</summary>
+    public bool HasResponse { get; }
     /// <summary>The finding's earlier rounds, oldest first.</summary>
     public IReadOnlyList<ThreadItemViewModel> Thread { get; }
     public bool HasThread => Thread.Count > 0;
@@ -157,6 +159,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         IsNit = f.Severity == Core.Model.Severity.Nit;
         Explanation = f.Explanation;
         Refs = string.Join(", ", f.Refs) + string.Concat(f.Warnings.Select(w => $"   ({w})"));
+        HasResponse = resp is not null;
         AuthorReasoning = resp?.Reasoning ?? (asked ? "(its reasoning comes with its response)" : "(no reasoning recorded)");
         Thread = thread.Take(thread.Count - 1).Select(t => new ThreadItemViewModel(
             $"{t.Finding.Id} [{t.Finding.Severity.Name()}] {t.Finding.Title}",
@@ -201,26 +204,34 @@ public sealed partial class AskedQuestionsViewModel(RunPaths run, Func<Redactor>
 
     public void Update(RunState s, IReadOnlyList<RoundData> rounds, LiveRound? live, UserQuestions q)
     {
-        var wanted = new List<(string Id, Func<List<(StoredFinding, AuthorResponseItem?)>> Thread)>();
-        foreach (var a in q.Asked) wanted.Add((a.Finding.Id, () => RunReader.Thread(rounds, a.Finding.Id)));
+        var wanted = new List<(string Id, bool Responded, Func<List<(StoredFinding, AuthorResponseItem?)>> Thread)>();
+        foreach (var a in q.Asked) wanted.Add((a.Finding.Id, true, () => RunReader.Thread(rounds, a.Finding.Id)));
         // Declared with `review verdicts --ask`, before the author's response.
         if (live is not null)
         {
             var findings = rounds.FirstOrDefault(r => r.Number == live.Number)?.Review?.Findings ?? live.Streamed;
             foreach (var f in findings.Where(f => live.Verdicts.GetValueOrDefault(f.Id) == AuthorAction.Ask && wanted.All(w => w.Id != f.Id)))
-                wanted.Add((f.Id, () => [.. f.PreviousId is { } p ? RunReader.Thread(rounds, p) : [], (f, null)]));
+                wanted.Add((f.Id, false, () => [.. f.PreviousId is { } p ? RunReader.Thread(rounds, p) : [], (f, null)]));
         }
         for (var i = Cards.Count - 1; i >= 0; i--)
             if (wanted.All(w => w.Id != Cards[i].Id)) Cards.RemoveAt(i);
         for (var i = 0; i < wanted.Count; i++)
         {
             var card = Cards.FirstOrDefault(c => c.Id == wanted[i].Id);
-            if (card is null)
+            // A card declared with `--ask` is rebuilt once the response brings the author's reasoning, keeping the
+            // choice and comment being typed.
+            if (card is null || (wanted[i].Responded && !card.HasResponse))
             {
                 var thread = wanted[i].Thread();
                 if (thread.Count == 0) continue;
+                var old = card;
                 card = new DecisionCardViewModel(thread, asked: true, send: Send);
-                Cards.Insert(Math.Min(i, Cards.Count), card);
+                if (old is not null)
+                {
+                    (card.IsFix, card.IsDismiss, card.Comment, card.ShowComment) = (old.IsFix, old.IsDismiss, old.Comment, old.ShowComment);
+                    Cards[Cards.IndexOf(old)] = card;
+                }
+                else Cards.Insert(Math.Min(i, Cards.Count), card);
             }
             card.Answered = q.Answers.GetValueOrDefault(card.Id) is { } a
                 ? $"You answered: {(a.Decision == UserDecision.Fix ? "fix it" : "don't fix it")}{(string.IsNullOrWhiteSpace(a.Comment) ? "" : $" ({a.Comment.Trim()})")}. "
