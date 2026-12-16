@@ -288,7 +288,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             RecordResponse(ctx, k, response, review);
             NotifyQuestions(ctx.State, run, review.Findings.Where(f => newAsks.Contains(f.Id)).ToList());
 
-            var pending = UserQuestions.Load(run, ctx.State, RunReader.LoadRounds(run, ctx.State)).Pending.Select(a => a.Finding.Id).ToList();
+            var pending = UserQuestions.Load(run, ctx.State, RunReader.LoadRounds(run, ctx.State)).Pending.Select(f => f.Id).ToList();
             var userFixes = ctx.State.Delivered.Where(d => d.Round == k).Sum(d => d.Fix.Count);
             var (step, reason) = LoopRules.Decide(k, ctx.State.MaxRounds, review.Findings, response.Responses, userFixes, pending.Count);
             switch (step)
@@ -351,7 +351,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
                     if (s.Decisions is null) EventLog.Append(run, RunActions.Submitted(d!, o.Time), redactor);
                     EventLog.Append(run, new RunFinished { T = Now, Outcome = Outcome.Decided, Message = "the user decided" }, redactor);
                     // Answers given during the loop that the author doesn't have yet (e.g. sent just before the loop ended).
-                    var undelivered = Deliver(run, RunReader.LoadState(run), s.Awaiting!.Round, redactor);
+                    var undelivered = DeliverAnswers(run, RunReader.LoadState(run), s.Awaiting!.Round, ev => EventLog.Append(run, ev, redactor), inLoop: false);
                     s = RunReader.LoadState(run);
                     var decided = CliOutput.Decided(s, RunReader.LoadRounds(run, s), d!);
                     return undelivered.Length == 0 ? decided : decided with { Body = undelivered + decided.Body };
@@ -1056,29 +1056,25 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// </summary>
     /// <param name="inLoop">More rounds follow: the author applies the fix answers along with this round's fixes.</param>
     private CommandResult WithAnswers(Ctx ctx, int k, CommandResult r, bool inLoop)
-    {
-        var list = UserQuestions.Load(ctx.Run, ctx.State, RunReader.LoadRounds(ctx.Run, ctx.State)).Undelivered;
-        if (list.Count == 0) return r;
-        ctx.Append(Delivered(k, list));
-        return r with { Body = CliOutput.UserAnswers(list, inLoop) + r.Body };
-    }
+        => DeliverAnswers(ctx.Run, ctx.State, k, ctx.Append, inLoop) is { Length: > 0 } text ? r with { Body = text + r.Body } : r;
 
-    /// <summary><see cref="WithAnswers"/> for `wait`, which appends under its own lock: the text, or "" when there is nothing new.</summary>
-    private string Deliver(RunPaths run, RunState s, int k, Redactor redactor)
+    /// <summary>
+    /// The user's answers that the author doesn't have yet, recorded as delivered with round <paramref name="k"/> through
+    /// <paramref name="append"/> (`wait` appends under its own lock): their text, or "" when there is nothing new.
+    /// </summary>
+    private string DeliverAnswers(RunPaths run, RunState s, int k, Action<RunEvent> append, bool inLoop)
     {
         var list = UserQuestions.Load(run, s, RunReader.LoadRounds(run, s)).Undelivered;
         if (list.Count == 0) return "";
-        EventLog.Append(run, Delivered(k, list), redactor);
-        return CliOutput.UserAnswers(list, inLoop: false);
+        append(new AnswersDelivered
+        {
+            T = Now,
+            Round = k,
+            Fix = list.Where(x => x.Answer.Decision == UserDecision.Fix).Select(x => x.Answer.Id).ToList(),
+            Dismiss = list.Where(x => x.Answer.Decision == UserDecision.Dismiss).Select(x => x.Answer.Id).ToList(),
+        });
+        return CliOutput.UserAnswers(list, inLoop);
     }
-
-    private AnswersDelivered Delivered(int k, List<(AskedFinding Asked, UserAnswer Answer)> list) => new()
-    {
-        T = Now,
-        Round = k,
-        Fix = list.Where(x => x.Answer.Decision == UserDecision.Fix).Select(x => x.Answer.Id).ToList(),
-        Dismiss = list.Where(x => x.Answer.Decision == UserDecision.Dismiss).Select(x => x.Answer.Id).ToList(),
-    };
 
     /// <summary>A desktop notification that the author asked the user about <paramref name="asked"/>. Best effort.</summary>
     private void NotifyQuestions(RunState s, RunPaths run, IReadOnlyList<StoredFinding> asked)

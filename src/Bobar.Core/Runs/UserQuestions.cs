@@ -6,33 +6,30 @@ using Bobar.Core.State;
 
 namespace Bobar.Core.Runs;
 
-/// <summary>A finding the author handed to the user (`ask`), in the round it was answered in.</summary>
-public sealed record AskedFinding(int Round, StoredFinding Finding, AuthorResponseItem Response);
-
 /// <summary>
 /// The findings the author asked the user about (`ask`, in any round's response.json), the user's answers to them
 /// (user-answers.jsonl, written by the GUI while the loop goes on) and which answers the author already has
 /// (answers_delivered events).
 /// </summary>
-public sealed record UserQuestions(IReadOnlyList<AskedFinding> Asked, IReadOnlyDictionary<string, UserAnswer> Answers, IReadOnlySet<string> Delivered)
+public sealed record UserQuestions(IReadOnlyList<StoredFinding> Asked, IReadOnlyDictionary<string, UserAnswer> Answers, IReadOnlySet<string> Delivered)
 {
     public static readonly UserQuestions None = new([], new Dictionary<string, UserAnswer>(), new HashSet<string>());
 
     /// <summary>Asked findings the user hasn't answered yet.</summary>
-    public List<AskedFinding> Pending => Asked.Where(a => !Answers.ContainsKey(a.Finding.Id)).ToList();
+    public List<StoredFinding> Pending => Asked.Where(f => !Answers.ContainsKey(f.Id)).ToList();
 
     /// <summary>Answers to asked findings that the author doesn't have yet, in the order the findings were asked.</summary>
-    public List<(AskedFinding Asked, UserAnswer Answer)> Undelivered =>
-        Asked.Where(a => !Delivered.Contains(a.Finding.Id) && Answers.ContainsKey(a.Finding.Id)).Select(a => (a, Answers[a.Finding.Id])).ToList();
+    public List<(StoredFinding Finding, UserAnswer Answer)> Undelivered =>
+        Asked.Where(f => !Delivered.Contains(f.Id) && Answers.ContainsKey(f.Id)).Select(f => (f, Answers[f.Id])).ToList();
 
     public static UserQuestions Load(RunPaths run, RunState s, IReadOnlyList<RoundData> rounds)
     {
-        var asked = new List<AskedFinding>();
+        var asked = new List<StoredFinding>();
         foreach (var r in rounds)
         {
             if (r.Review is null || r.Response is null) continue;
             foreach (var resp in r.Response.Responses.Where(x => x.Action == AuthorAction.Ask))
-                if (r.Review.Findings.FirstOrDefault(f => f.Id == resp.Id) is { } f) asked.Add(new(r.Number, f, resp));
+                if (r.Review.Findings.FirstOrDefault(f => f.Id == resp.Id) is { } f) asked.Add(f);
         }
         var delivered = s.Delivered.SelectMany(d => d.Fix.Concat(d.Dismiss)).ToHashSet();
         return new(asked, ParseAnswers(RunFiles.ReadShared(run.UserAnswers)), delivered);
@@ -61,7 +58,7 @@ public sealed record UserQuestions(IReadOnlyList<AskedFinding> Asked, IReadOnlyD
     /// </summary>
     public DecisionsFile? MergedWith(DecisionsFile? decisions)
     {
-        var asked = Asked.Select(a => a.Finding.Id).ToHashSet();
+        var asked = Asked.Select(f => f.Id).ToHashSet();
         var extra = Answers.Values.Where(a => asked.Contains(a.Id) && decisions?.Decisions.Any(d => d.Id == a.Id) != true)
             .Select(a => new DecisionItem { Id = a.Id, Decision = a.Decision, Comment = a.Comment }).ToList();
         if (extra.Count == 0) return decisions;

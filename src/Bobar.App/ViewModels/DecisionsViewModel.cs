@@ -205,7 +205,7 @@ public sealed partial class AskedQuestionsViewModel(RunPaths run, Func<Redactor>
     public void Update(RunState s, IReadOnlyList<RoundData> rounds, LiveRound? live, UserQuestions q)
     {
         var wanted = new List<(string Id, bool Responded, Func<List<(StoredFinding, AuthorResponseItem?)>> Thread)>();
-        foreach (var a in q.Asked) wanted.Add((a.Finding.Id, true, () => RunReader.Thread(rounds, a.Finding.Id)));
+        foreach (var f in q.Asked) wanted.Add((f.Id, true, () => RunReader.Thread(rounds, f.Id)));
         // Declared with `review verdicts --ask`, before the author's response.
         if (live is not null)
         {

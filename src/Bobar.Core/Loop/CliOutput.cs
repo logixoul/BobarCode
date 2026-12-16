@@ -121,12 +121,11 @@ public static partial class CliOutput
 
     /// <summary>The user's answers to findings the author asked about, given during the loop, for the top of a result.</summary>
     /// <param name="inLoop">More rounds follow, so the fix answers are applied now and re-reviewed with the round's fixes.</param>
-    public static string UserAnswers(IReadOnlyList<(Runs.AskedFinding Asked, UserAnswer Answer)> list, bool inLoop)
+    public static string UserAnswers(IReadOnlyList<(StoredFinding Finding, UserAnswer Answer)> list, bool inLoop)
     {
         var sb = new StringBuilder("## The user answered your questions\n\n");
-        foreach (var (asked, a) in list)
+        foreach (var (f, a) in list)
         {
-            var f = asked.Finding;
             sb.Append($"### {f.Id} [{f.Severity.Name()}] {f.Title}: {(a.Decision == UserDecision.Fix ? "FIX IT" : "DON'T FIX")}\n");
             if (!string.IsNullOrWhiteSpace(a.Comment)) sb.Append($"User's comment: {a.Comment.Trim()}\n");
             if (a.Decision == UserDecision.Fix)

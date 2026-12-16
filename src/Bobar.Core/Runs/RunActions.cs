@@ -124,7 +124,7 @@ public static class RunActions
         if (s.Phase == RunPhase.AwaitingDecisions) return "the loop is over: decide it with the other findings below";
         var rounds = RunReader.LoadRounds(run, s);
         var q = UserQuestions.Load(run, s, rounds);
-        var asked = q.Asked.Any(a => a.Finding.Id == answer.Id)
+        var asked = q.Asked.Any(f => f.Id == answer.Id)
             || LiveRound.Load(run, s, rounds)?.Verdicts.GetValueOrDefault(answer.Id) == AuthorAction.Ask;
         if (!asked) return $"the author hasn't asked you about {answer.Id}";
         if (q.Answers.ContainsKey(answer.Id)) return $"{answer.Id} is already answered";
