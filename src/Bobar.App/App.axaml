@@ -28,7 +28,7 @@
           <SolidColorBrush x:Key="SidebarFallbackBg" Color="#EEEEEE" />
           <SolidColorBrush x:Key="MainBg" Color="#00000000" />
           <!-- Over the bare blurred wallpaper (Windows: WallpaperBrush): the same neutrals, more opaque -->
-          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#E3F3F3F3" />
+          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#C3F3F3F3" />
           <SolidColorBrush x:Key="MainWallpaperTint" Color="#FFFFFFFF" />
           <SolidColorBrush x:Key="TableBg" Color="#B3FFFFFF" />
           <SolidColorBrush x:Key="CardBg" Color="#B3FFFFFF" />
