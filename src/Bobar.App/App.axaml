@@ -61,8 +61,8 @@
           <SolidColorBrush x:Key="SidebarBg" Color="#E0141414" />
           <SolidColorBrush x:Key="SidebarFallbackBg" Color="#1C1C1C" />
           <SolidColorBrush x:Key="MainBg" Color="#E0202020" />
-          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#E8141414" />
-          <SolidColorBrush x:Key="MainWallpaperTint" Color="#F0202020" />
+          <SolidColorBrush x:Key="SidebarWallpaperTint" Color="#C8141414" />
+          <SolidColorBrush x:Key="MainWallpaperTint" Color="#FF202020" />
           <SolidColorBrush x:Key="TableBg" Color="#B3282828" />
           <SolidColorBrush x:Key="CardBg" Color="#B3282828" />
           <!-- White overlays read weaker on dark, so each step is about 1.6× its light alpha -->
