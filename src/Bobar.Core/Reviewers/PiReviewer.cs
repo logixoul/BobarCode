@@ -13,18 +13,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     public static readonly string[] Tools = ["read", "grep", "find", "ls"];
 
     /// <summary>Pi's own provider- and agent-level retries (INFRA_FINDINGS §3).</summary>
-    public const string AgentSettings = """
-        {
-          "retry": {
-            "enabled": true,
-            "maxRetries": 4,
-            "baseDelayMs": 2000,
-            "maxAgentDelayMs": 60000,
-            "provider": { "maxRetries": 4, "maxRetryDelayMs": 60000 }
-          }
-        }
-
-        """;
+    public static readonly string AgentSettings = Asset("settings.json");
 
     /// <summary>
     /// Providers Pi doesn't ship (copied from Fractory's PI_MODELS). `$LITHOS_API_KEY` is Pi's env
@@ -37,188 +26,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     /// plan's OpenAI-compatible Provider API (calls draw on the plan's credits); compat is Lithos's conservative set,
     /// since its docs list neither unsupported fields nor the reasoning parameter.
     /// </summary>
-    public const string Models = """
-        {
-          "providers": {
-            "lithos": {
-              "name": "LithosAI",
-              "baseUrl": "https://api.lithosai.cloud/v1",
-              "api": "openai-completions",
-              "apiKey": "$LITHOS_API_KEY",
-              "authHeader": true,
-              "compat": {
-                "supportsStore": false,
-                "supportsDeveloperRole": false,
-                "supportsReasoningEffort": true,
-                "supportsUsageInStreaming": true,
-                "maxTokensField": "max_tokens",
-                "thinkingFormat": "openai",
-                "sendSessionAffinityHeaders": false,
-                "supportsLongCacheRetention": false
-              },
-              "models": [
-                {
-                  "id": "deepseek-ai/DeepSeek-V4.1-Flash-ultra",
-                  "name": "DeepSeek V4.1 Flash Ultra (LithosAI)",
-                  "reasoning": true,
-                  "input": ["text", "image"],
-                  "contextWindow": 1048576,
-                  "maxTokens": 262144,
-                  "thinkingLevelMap": { "off": "none", "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": "max" },
-                  "cost": { "input": 0.35, "output": 1.4, "cacheRead": 0.007, "cacheWrite": 0 }
-                }
-              ]
-            },
-            "commandcode": {
-              "name": "Command Code",
-              "baseUrl": "https://api.commandcode.ai/provider/v1",
-              "api": "openai-completions",
-              "apiKey": "$COMMAND_CODE_API_KEY",
-              "authHeader": true,
-              "compat": {
-                "supportsStore": false,
-                "supportsDeveloperRole": false,
-                "supportsReasoningEffort": true,
-                "supportsUsageInStreaming": true,
-                "maxTokensField": "max_tokens",
-                "thinkingFormat": "openai",
-                "sendSessionAffinityHeaders": false,
-                "supportsLongCacheRetention": false
-              },
-              "models": [
-                {
-                  "id": "gpt-6.2-sol", "name": "GPT-6.2 Sol (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1050000, "maxTokens": 128000,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 }
-                },
-                {
-                  "id": "gpt-6.1-terra", "name": "GPT-6.1 Terra (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1050000, "maxTokens": 128000,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 1, "output": 5, "cacheRead": 0.05, "cacheWrite": 1.25 }
-                },
-                {
-                  "id": "zai-org/GLM-5.3", "name": "GLM-5.3 (Command Code)", "reasoning": true, "input": ["text"],
-                  "contextWindow": 1048576, "maxTokens": 131072,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 1.4, "output": 4.4, "cacheRead": 0.26, "cacheWrite": 0 }
-                },
-                {
-                  "id": "Qwen/Qwen4-Max", "name": "Qwen 4 Max (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1000000, "maxTokens": 131072,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 1.5, "output": 4.5, "cacheRead": 0.075, "cacheWrite": 1.875 }
-                },
-                {
-                  "id": "deepseek/deepseek-v4.1-flash-fast", "name": "DeepSeek V4.1 Flash Fast (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1048576, "maxTokens": 262144,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 0.32, "output": 1.16, "cacheRead": 0.032, "cacheWrite": 0 }
-                },
-                {
-                  "id": "amazon/ergo-1.0", "name": "Amazon Ergo 1.0 (Command Code)", "reasoning": true, "input": ["text"],
-                  "contextWindow": 1000000, "maxTokens": 128000,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 1, "output": 3, "cacheRead": 0.03, "cacheWrite": 1.25 }
-                },
-                {
-                  "id": "xiaomi/mimo-v2.6-pro", "name": "MiMo V2.6 Pro (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1048576, "maxTokens": 131072,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 0.435, "output": 0.87, "cacheRead": 0.0036, "cacheWrite": 0 }
-                },
-                {
-                  "id": "xiaomi/mimo-v2.6-flash", "name": "MiMo V2.6 Flash (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1048576, "maxTokens": 131072,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 0.14, "output": 0.28, "cacheRead": 0.0028, "cacheWrite": 0 }
-                },
-                {
-                  "id": "tencent/hy4", "name": "Tencent Hy4 (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1024000, "maxTokens": 131072,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 0.834, "output": 2.501, "cacheRead": 0.042, "cacheWrite": 0 }
-                },
-                {
-                  "id": "tencent/hy4-flash", "name": "Tencent Hy4 Flash (Command Code)", "reasoning": true, "input": ["text", "image"],
-                  "contextWindow": 1024000, "maxTokens": 131072,
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 0.07, "output": 0.281, "cacheRead": 0.003, "cacheWrite": 0 }
-                }
-              ]
-            },
-            "openrouter": {
-              "models": [
-                {
-                  "id": "openai/gpt-6.2-sol",
-                  "name": "OpenAI: GPT-6.2 Sol",
-                  "api": "openai-completions",
-                  "reasoning": true,
-                  "input": ["text", "image"],
-                  "contextWindow": 1050000,
-                  "maxTokens": 128000,
-                  "compat": { "thinkingFormat": "openrouter", "supportsStrictMode": true, "sendSessionAffinityHeaders": true, "supportsMidConvoSystemMessages": true },
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max" },
-                  "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 }
-                },
-                {
-                  "id": "google/gemini-4-hydrogen",
-                  "name": "Google: Gemini 4 Hydrogen",
-                  "api": "openai-completions",
-                  "reasoning": true,
-                  "input": ["text", "image"],
-                  "contextWindow": 1048576,
-                  "maxTokens": 65536,
-                  "compat": { "supportsDeveloperRole": false, "thinkingFormat": "openrouter", "supportsStrictMode": true, "sendSessionAffinityHeaders": true },
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 1.5, "output": 7.5, "cacheRead": 0.075, "cacheWrite": 0 }
-                },
-                {
-                  "id": "google/gemini-4-neon",
-                  "name": "Google: Gemini 4 Neon",
-                  "api": "openai-completions",
-                  "reasoning": true,
-                  "input": ["text", "image"],
-                  "contextWindow": 1048576,
-                  "maxTokens": 65536,
-                  "compat": { "supportsDeveloperRole": false, "thinkingFormat": "openrouter", "supportsStrictMode": true, "sendSessionAffinityHeaders": true },
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
-                  "cost": { "input": 3, "output": 15, "cacheRead": 0.15, "cacheWrite": 0 }
-                },
-                {
-                  "id": "qwen/qwen4-max",
-                  "name": "Qwen: Qwen4 Max",
-                  "api": "openai-completions",
-                  "reasoning": true,
-                  "input": ["text", "image"],
-                  "contextWindow": 1000000,
-                  "maxTokens": 131072,
-                  "compat": { "supportsDeveloperRole": false, "thinkingFormat": "openrouter", "supportsStrictMode": true, "sendSessionAffinityHeaders": true },
-                  "thinkingLevelMap": { "off": null, "minimal": "minimal", "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": null },
-                  "cost": { "input": 1.425, "output": 4.275, "cacheRead": 0.07125, "cacheWrite": 0 }
-                },
-                {
-                  "id": "z-ai/glm-5.3",
-                  "name": "Z.ai: GLM 5.3 (Z.AI, else Together)",
-                  "api": "openai-completions",
-                  "reasoning": true,
-                  "input": ["text"],
-                  "contextWindow": 1048576,
-                  "maxTokens": 131072,
-                  "compat": {
-                    "supportsDeveloperRole": false, "thinkingFormat": "openrouter", "supportsStrictMode": true, "sendSessionAffinityHeaders": true,
-                    "openRouterRouting": { "order": ["z-ai", "together"], "allow_fallbacks": false }
-                  },
-                  "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": null, "high": "high", "xhigh": null, "max": "max" },
-                  "cost": { "input": 1.4, "output": 4.4, "cacheRead": 0.26, "cacheWrite": 0 }
-                }
-              ]
-            }
-          }
-        }
-
-        """;
+    public static readonly string Models = Asset("models.json");
 
     public const string ReportTool = "report_finding";
     public const string ReportExtensionFile = "bobar-report-finding.js";
@@ -229,51 +37,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     /// from the `tool_execution_end` event (so the CLI owns findings.jsonl and redacts it). A thrown
     /// error goes back to the model as a failed call, which it can correct.
     /// </summary>
-    public const string ReportExtension = """
-        // Written by BobarCode (bobar-cli). The report_finding tool for streaming reviews.
-        const prefix = process.env.BOBAR_ID_PREFIX || `R${process.env.BOBAR_ROUND || "1"}`;
-        const earlier = (process.env.BOBAR_EARLIER_IDS || "").split(",").filter(Boolean);
-        let n = Math.max(0, (parseInt(process.env.BOBAR_FIRST_N || "1", 10) || 1) - 1);
-        module.exports = function (pi) {
-          pi.registerTool({
-            name: "report_finding",
-            label: "Report finding",
-            description: "Report one review finding to the author. Call it once per finding, as soon as you have checked it; the author starts on it right away. Returns the finding's id.",
-            parameters: {
-              type: "object",
-              properties: {
-                severity: { type: "string", enum: ["bug", "risk", "design", "nit"] },
-                title: { type: "string", description: "short summary" },
-                explanation: { type: "string", description: "what is wrong, why, and what to do instead" },
-                refs: { type: "array", items: { type: "string" }, description: "repo-relative path:line locations (may be empty)" },
-                previousId: { type: "string", description: "only when repeating an earlier finding: its id, e.g. R1.3; omit otherwise" },
-                askUser: { type: "boolean", description: "true only where the user's instructions say they want to decide this kind of finding themselves; omit otherwise" },
-              },
-              required: ["severity", "title", "explanation"],
-            },
-            async execute(_toolCallId, p) {
-              if (!["bug", "risk", "design", "nit"].includes(p.severity)) throw new Error(`severity must be one of bug, risk, design, nit (got ${JSON.stringify(p.severity)})`);
-              const title = String(p.title || "").trim();
-              const explanation = String(p.explanation || "").trim();
-              if (!title) throw new Error("title must be a non-empty string");
-              if (!explanation) throw new Error("explanation must be a non-empty string");
-              const previousId = typeof p.previousId === "string" ? p.previousId.trim() : "";
-              if (previousId && !earlier.includes(previousId))
-                throw new Error(earlier.length === 0
-                  ? `previousId "${previousId}": there are no earlier findings in round 1; omit previousId`
-                  : `previousId "${previousId}" does not name an earlier finding (valid: ${earlier.join(", ")})`);
-              const refs = Array.isArray(p.refs) ? p.refs.filter((r) => typeof r === "string" && r.trim()).map((r) => r.trim()) : [];
-              const finding = { severity: p.severity, title, explanation, refs };
-              if (previousId) finding.previousId = previousId;
-              if (p.askUser === true) finding.askUser = true;
-              n += 1;
-              const id = `${prefix}.${n}`;
-              return { content: [{ type: "text", text: `Recorded as ${id}.` }], details: { n, finding } };
-            },
-          });
-        };
-
-        """;
+    public static readonly string ReportExtension = Asset(ReportExtensionFile);
 
     public const string WebFetchTool = "web_fetch";
     public const string WebSearchTool = "web_search";
@@ -287,112 +51,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     /// and, when the search key is set, `web_search` (the Brave Search API: titles, URLs and snippets). Plain
     /// CommonJS with Node's built-in fetch, no dependencies. A thrown error goes back to the model as a failed call.
     /// </summary>
-    public const string WebExtension = """
-        // Written by BobarCode (bobar-cli). Web tools for reviewers: web_fetch, and web_search (Brave Search) when a key is set.
-        const keyEnv = process.env.BOBAR_WEB_SEARCH_ENV || "";
-        const searchKey = keyEnv ? process.env[keyEnv] || "" : "";
-        const PART = 40000;
-        const MAX_BYTES = 5000000;
-
-        function htmlToText(html) {
-          let s = String(html)
-            .replace(/<!--[\s\S]*?-->/g, " ")
-            .replace(/<(script|style|noscript|svg|template|iframe|head)\b[\s\S]*?<\/\1>/gi, " ")
-            .replace(/<li\b[^>]*>/gi, "\n- ")
-            .replace(/<(br|hr)\b[^>]*>/gi, "\n")
-            .replace(/<\/(p|div|li|tr|h[1-6]|pre|section|article|header|footer|table|blockquote|dd|dt)>/gi, "\n")
-            .replace(/<[^>]+>/g, " ");
-          s = s
-            .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&(#39|apos);/g, "'")
-            .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-            .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-            .replace(/&amp;/g, "&");
-          return s.replace(/[ \t\f\v\r]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-        }
-
-        // Fetches url and hands the response to read; the 30 s timeout also covers reading the body.
-        async function get(url, headers, read) {
-          const ctl = new AbortController();
-          const timer = setTimeout(() => ctl.abort(), 30000);
-          try { return await read(await fetch(url, { headers, signal: ctl.signal, redirect: "follow" })); }
-          finally { clearTimeout(timer); }
-        }
-
-        // The body as text, at most MAX_BYTES of it.
-        async function readText(res) {
-          const reader = res.body.getReader();
-          const chunks = [];
-          let size = 0;
-          while (size < MAX_BYTES) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            chunks.push(value);
-            size += value.length;
-          }
-          if (size >= MAX_BYTES) reader.cancel().catch(() => {});
-          return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
-        }
-
-        module.exports = function (pi) {
-          pi.registerTool({
-            name: "web_fetch",
-            label: "Fetch web page",
-            description: "Fetch a web page (http or https) and return its readable text. Long pages come in parts: call it again with `offset` to read on.",
-            parameters: {
-              type: "object",
-              properties: {
-                url: { type: "string" },
-                offset: { type: "integer", description: "character offset to continue from (default 0)" },
-              },
-              required: ["url"],
-            },
-            async execute(_toolCallId, p) {
-              const url = String(p.url || "").trim();
-              if (!/^https?:\/\//i.test(url)) throw new Error("url must start with http:// or https://");
-              const { res, type, raw } = await get(url, { "User-Agent": "Mozilla/5.0 (compatible; BobarCode reviewer)", Accept: "text/html,text/plain,application/json,*/*;q=0.5" }, async res => {
-                if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
-                const type = res.headers.get("content-type") || "";
-                if (type && !/text|json|xml|javascript/i.test(type)) throw new Error(`not a text page (content-type: ${type})`);
-                return { res, type, raw: await readText(res) };
-              });
-              const text = /html/i.test(type) || /^\s*<(!doctype|html)/i.test(raw) ? htmlToText(raw) : raw;
-              const offset = Math.max(0, parseInt(p.offset || 0, 10) || 0);
-              const end = offset + PART;
-              const more = end < text.length ? `\n\n[${text.length - end} more characters: call web_fetch again with offset ${end}]` : "";
-              return { content: [{ type: "text", text: `${res.url}\n\n${text.slice(offset, end)}${more}` }], details: {} };
-            },
-          });
-          if (!searchKey) return;
-          pi.registerTool({
-            name: "web_search",
-            label: "Search the web",
-            description: "Search the web (Brave Search). Returns titles, URLs and snippets; read a result with web_fetch.",
-            parameters: {
-              type: "object",
-              properties: {
-                query: { type: "string" },
-                count: { type: "integer", description: "number of results, 1 to 20 (default 10)" },
-              },
-              required: ["query"],
-            },
-            async execute(_toolCallId, p) {
-              const q = String(p.query || "").trim();
-              if (!q) throw new Error("query must be a non-empty string");
-              const count = Math.min(20, Math.max(1, parseInt(p.count || 10, 10) || 10));
-              const data = await get(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=${count}`,
-                { Accept: "application/json", "X-Subscription-Token": searchKey }, async res => {
-                  if (!res.ok) throw new Error(`Brave Search: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
-                  return await res.json();
-                });
-              const results = (data.web && data.web.results) || [];
-              const text = results.length === 0 ? "No results."
-                : results.map((r, i) => `${i + 1}. ${htmlToText(r.title || "")}\n   ${r.url}\n   ${htmlToText(r.description || "")}`).join("\n\n");
-              return { content: [{ type: "text", text }], details: { results: results.length } };
-            },
-          });
-        };
-
-        """;
+    public static readonly string WebExtension = Asset(WebExtensionFile);
 
     public const string TierExtensionFile = "bobar-service-tier.js";
 
@@ -401,19 +60,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     /// flag or setting for. Its `before_provider_request` hook rewrites each request's payload: `service_tier`
     /// for OpenAI's APIs, `config.serviceTier` for Google's (INFRA_FINDINGS §3).
     /// </summary>
-    public const string TierExtension = """
-        // Written by BobarCode (bobar-cli). Sets the provider's service tier on every request.
-        const tier = process.env.BOBAR_SERVICE_TIER || "";
-        module.exports = function (pi) {
-          pi.on("before_provider_request", (event) => {
-            const p = event.payload;
-            if (!tier || !p || typeof p !== "object") return undefined;
-            if (p.config && typeof p.config === "object" && Array.isArray(p.contents)) return { ...p, config: { ...p.config, serviceTier: tier } };
-            return { ...p, service_tier: tier };
-          });
-        };
-
-        """;
+    public static readonly string TierExtension = Asset(TierExtensionFile);
 
     public bool StreamsFindings => true;
 
@@ -525,6 +172,15 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     /// <summary>The web search key (its keys.env name and value), or null when none is configured or keys.env lacks it.</summary>
     public static (string Name, string Value)? SearchKey(ReviewerContext ctx)
         => ctx.WebSearch?.Env is { Length: > 0 } name && ctx.Keys.Values.TryGetValue(name, out var v) && !string.IsNullOrWhiteSpace(v) ? (name, v) : null;
+
+    /// <summary>One of Pi's agent files, embedded from Reviewers/Pi (Bobar.Core.csproj).</summary>
+    private static string Asset(string name)
+    {
+        using var stream = typeof(PiReviewer).Assembly.GetManifestResourceStream("Pi/" + name)
+            ?? throw new InvalidOperationException($"missing embedded Pi asset {name}");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 
     private static readonly Lock AgentDirLock = new();
 

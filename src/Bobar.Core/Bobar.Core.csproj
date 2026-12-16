@@ -5,4 +5,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Bobar.Core.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Pi's agent files (PiReviewer.EnsureAgentDir writes them), read back by their name -->
+    <EmbeddedResource Include="Reviewers/Pi/*" LogicalName="Pi/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
