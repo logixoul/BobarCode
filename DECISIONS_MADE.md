@@ -146,14 +146,14 @@ Judgement calls made while building BobarCode from `spec.md`, per milestone: the
 ## `/bexplore-cleanup` (nightly cleanup)
 
 Agreed with the user on 2026-11-20 (plan reviewed by `sol` via `/bplan`).
-- **A one-shot `explore` run kind**, not `review start`: exploring has no diff (`start` refuses an empty one) and exactly one reviewer call, so code still decides the end. Ids are `E.<n>`; the answer reuses the review response format (`fix` = accepted) plus `chosen`, so the round reader, hindsight validation and verdict display work unchanged. No user-decisions step on explore runs (user's call).
-- **Memory of rejected ideas from the run dirs, not a separate file.** Every rejection of every finished exploration of the repo goes in the prompt as one terse line (paths, title, one-sentence reason). No N: ~40 tokens a record, so even 1000 records are ~40k tokens. Strong models recognize an idea from that. Line numbers drift, so titles name the symbol and records drop line numbers. A re-proposal cites the old record's P id and the newer verdict replaces it. Only rejections: accepted-but-not-chosen ideas may come back, done ones are in the code. *Change:* a cap, if the prompt gets expensive.
-- **"Nothing worth doing" is a valid outcome**, and the change is one cohesive, small one, so nightly runs don't churn on taste.
-- **Clean tree at start**, checked by the skill with `-uall` (a hidden untracked file would land in the snapshot's `add -A`).
-- **The loop reviewer defaults to `sol`**, not the explorer: the expensive part is reading the whole repo.
+- **A one-shot `explore` run kind**, not `review start`: exploring has no diff (`start` refuses an empty one) and exactly one reviewer call, so code still decides the end. Ids are `E.<n>`; the answer reuses the review response format (`fix` = accepted), so the round reader, hindsight validation and verdict display work unchanged. No user-decisions step on explore runs (user's call).
+- **Memory of rejected ideas from the run dirs, not a separate file.** Every rejection of every finished exploration of the repo goes in the prompt as one terse line (paths, title, one-sentence reason). No N: ~40 tokens a record, so even 1000 records are ~40k tokens. Strong models recognize an idea from that. Line numbers drift, so titles name the symbol and records drop line numbers. A re-proposal cites the old record's P id and the newer verdict replaces it. Only rejections: accepted ideas are done, so they're in the code. *Change:* a cap, if the prompt gets expensive.
+- **"Nothing worth doing" is a valid outcome**, so nightly runs don't churn on taste.
+- **Every accepted finding is implemented, one commit per finding, with no review loop** (changed on 2026-12-16; it used to pick one small cohesive change, leave it uncommitted and review it with `breview`, and `explore finish` took a `chosen` list, `review start` an `--explore-run`). The user reviews the commits in the morning and drops any they don't want; the explore prompt's "at most about 6" keeps a night bounded. Tests and typecheck run before each commit, so every commit is green. It commits on the checked-out branch, never pushes and never makes a branch. An accepted finding that turns out wrong is undone and skipped, and goes in the hindsight's `acceptedWrongly`.
+- **Clean tree at start**, checked by the skill with `-uall`: an uncommitted change would end up in that night's commits.
 - **Stats group explorations apart** ("x (explore)"): one call over the whole repo and a review loop cost and take very different amounts.
 - **Service tier through a Pi extension:** Pi has no flag or setting for it, but its `before_provider_request` hook can rewrite the payload. Prices carry the tier in their key (`…@flex`) so a tier never silently falls back to standard prices.
-- Out of scope: scheduling (the user launches it by hand, and the session waits in `review wait` if decisions are needed), rotating focus areas, committing.
+- Out of scope: scheduling (the user launches it by hand), rotating focus areas, pushing.
 
 ## macOS port
 

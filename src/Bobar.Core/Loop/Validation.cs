@@ -140,39 +140,13 @@ public static class Validation
     }
 
     /// <summary>
-    /// An exploration's answer (`explore finish`): the review response format (`fix` = accepted) plus `chosen`,
-    /// the accepted findings the author will implement (may be empty).
+    /// An exploration's answer (`explore finish`): the review response format, where `fix` means accepted
+    /// (the author implements every accepted finding), without `ask`.
     /// </summary>
     public static Validated<ResponseFile> ExploreResponse(string text, IReadOnlyList<string> ids)
     {
         var node = Parse(text, out var err);
-        if (err is not null) return new(null, [err]);
-        var v = Response(node, ids, new HashSet<string>(), allowAsk: false);
-        var errors = new List<string>(v.Errors);
-        var root = node as JsonObject;
-        var chosen = new List<string>();
-        switch (root?["chosen"])
-        {
-            case null:
-                if (root is not null) errors.Add("missing \"chosen\": the accepted ids you will implement, or [] for none");
-                break;
-            case JsonArray arr:
-                var accepted = v.Value?.Responses.Where(x => x.Action == AuthorAction.Fix).Select(x => x.Id).ToHashSet();
-                foreach (var n in arr)
-                {
-                    if (n is not JsonValue cv || !cv.TryGetValue<string>(out var id)) { errors.Add("chosen must contain only id strings"); continue; }
-                    id = id.Trim();
-                    if (chosen.Contains(id)) errors.Add($"\"{id}\" is chosen more than once");
-                    else if (!ids.Contains(id)) errors.Add($"chosen: \"{id}\" is not a finding of this exploration");
-                    else if (accepted is not null && !accepted.Contains(id)) errors.Add($"chosen: \"{id}\" is not one you accepted (\"fix\")");
-                    chosen.Add(id);
-                }
-                break;
-            default: errors.Add("chosen must be an array of finding ids"); break;
-        }
-        if (errors.Count > 0) return new(null, errors);
-        v.Value!.Chosen = chosen;
-        return new(v.Value, []);
+        return err is not null ? new(null, [err]) : Response(node, ids, new HashSet<string>(), allowAsk: false);
     }
 
     /// <summary>decisions.json must decide exactly the awaited ids.</summary>

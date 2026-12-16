@@ -66,7 +66,7 @@ public class AskUserTests
 
     [Fact]
     public void An_exploration_cant_ask()
-        => Assert.False(Validation.ExploreResponse("""{"responses":[{"id":"E.1","action":"ask","reasoning":"r"}],"chosen":[]}""", ["E.1"]).Ok);
+        => Assert.False(Validation.ExploreResponse("""{"responses":[{"id":"E.1","action":"ask","reasoning":"r"}]}""", ["E.1"]).Ok);
 
     [Fact]
     public void The_reviewer_flag_is_parsed_and_must_be_a_bool()

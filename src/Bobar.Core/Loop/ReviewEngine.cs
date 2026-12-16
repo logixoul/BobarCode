@@ -52,10 +52,9 @@ public sealed partial class ReviewEngine(EngineOptions options)
 
     /// <param name="from">Review the commits from..HEAD (inclusive) plus anything uncommitted; their messages
     /// become the description and <paramref name="description"/> is optional extra notes. Null: uncommitted only.</param>
-    /// <param name="exploreRun">The explore run whose findings this change implements (shown in the GUI).</param>
     /// <param name="plan">The change is a plan file (/bplan): recorded as <see cref="RunKinds.Plan"/>.</param>
     /// <param name="name">A human-readable name for the GUI (free text); null or blank: the repo's folder name.</param>
-    public async Task<CommandResult> StartAsync(string reviewer, string? description, string repoDir, CancellationToken ct, string? from = null, string? exploreRun = null, bool plan = false, string? name = null)
+    public async Task<CommandResult> StartAsync(string reviewer, string? description, string repoDir, CancellationToken ct, string? from = null, bool plan = false, string? name = null)
     {
         AppConfig config;
         try { config = ConfigStore.Load(Paths); }
@@ -66,13 +65,6 @@ public sealed partial class ReviewEngine(EngineOptions options)
         if (!TryReviewerConfig(config, reviewer, out var rcfg))
             return Fail($"Unknown reviewer '{reviewer}'. Configured: {string.Join(", ", config.Reviewers.Keys)} (edit {Paths.ConfigFile}).");
         if (from is null && string.IsNullOrWhiteSpace(description)) return Fail("The description (--desc) is empty.");
-        if (exploreRun is not null)
-        {
-            var er = RunReader.Resolve(Paths, exploreRun, out var erErr);
-            if (er is null) return Fail($"--explore-run: {erErr}");
-            if (!RunReader.LoadState(er).IsExplore) return Fail($"--explore-run: {er.RunId} is a review run, not an explore run.");
-            exploreRun = er.RunId;
-        }
 
         string repo, baseRev, seed, tree, diff;
         string? project;
@@ -106,7 +98,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         using var lk = RunLock.TryAcquire(run) ?? throw new IOException($"could not lock the new run {run.RunId}");
         var ctx = new Ctx(this, run, config, keys, redactor);
         RunFiles.WriteText(run.Desc, description!.Trim() + "\n", redactor);
-        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, ExploreRun = exploreRun, Name = RunName(name, repo), Project = project });
+        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, Name = RunName(name, repo), Project = project });
         var r1 = run.Round(1);
         RunFiles.WriteText(r1.Tree, tree + "\n", redactor);
         RunFiles.WriteText(r1.Diff, diff, redactor);
@@ -194,7 +186,11 @@ public sealed partial class ReviewEngine(EngineOptions options)
         return list.OrderBy(x => x.At).Select(x => x.Data).ToList();
     }
 
-    /// <summary>The author's answer to an exploration: accept/reject per finding and the ones it chose. Ends the run.</summary>
+    /// <summary>E.g. "E.1, E.3", or "nothing".</summary>
+    private static string AcceptedText(ResponseFile r)
+        => r.Responses.Where(x => x.Action == AuthorAction.Fix).Select(x => x.Id).ToList() is { Count: > 0 } ids ? string.Join(", ", ids) : "nothing";
+
+    /// <summary>The author's answer to an exploration: accept/reject per finding (it implements every accepted one). Ends the run.</summary>
     public async Task<CommandResult> ExploreFinishAsync(string runRef, string responseText, CancellationToken ct)
     {
         var run = RunReader.Resolve(Paths, runRef, out var err);
@@ -226,8 +222,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         return await Guarded(ctx, 1, () =>
         {
             RecordResponse(ctx, 1, response, review);
-            var chosen = response.Chosen ?? [];
-            ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Explored, Message = chosen.Count == 0 ? "the author chose nothing" : $"the author chose {string.Join(", ", chosen)}" });
+            ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Explored, Message = $"the author accepted {AcceptedText(response)}" });
             return Task.FromResult(CliOutput.Finished(ctx.State));
         }, watch.Token);
     }
@@ -615,9 +610,9 @@ public sealed partial class ReviewEngine(EngineOptions options)
             case RunPhase.Finished:
                 if (s.Finished!.Outcome == Outcome.Decided && RunReader.LoadDecisions(run) is { } d)
                     return CliOutput.Decided(s, RunReader.LoadRounds(run, s), d);
-                // An answered exploration: its findings and the author's answers, so a lost session knows what it chose.
+                // An answered exploration: its findings and the author's answers, so a lost session knows what it accepted.
                 if (s.Finished.Outcome == Outcome.Explored && RunReader.LoadRound(run, 1) is { Review: not null } ex)
-                    return CliOutput.Finished(s, $"Chosen: {(ex.Response?.Chosen is { Count: > 0 } c ? string.Join(", ", c) : "nothing")}.\n\n{Rendering.History([ex]).Trim()}");
+                    return CliOutput.Finished(s, $"Accepted: {(ex.Response is { } er ? AcceptedText(er) : "nothing")}.\n\n{Rendering.History([ex]).Trim()}");
                 return CliOutput.Finished(s);
             case RunPhase.AwaitingDecisions:
                 return CliOutput.Awaiting(s, File.Exists(run.Decisions));

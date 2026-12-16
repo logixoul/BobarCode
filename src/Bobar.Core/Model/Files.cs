@@ -30,8 +30,6 @@ public sealed class StoredFinding
 public sealed class ResponseFile
 {
     public List<AuthorResponseItem> Responses { get; set; } = [];
-    /// <summary>Explore runs only: the accepted findings the author chose to implement (may be empty).</summary>
-    public List<string>? Chosen { get; set; }
 }
 
 /// <summary>

@@ -21,8 +21,8 @@ public class ExploreTests
 
     private static Task<CommandResult> Finish(TestEnv env, CommandResult r, string json) => env.Engine.ExploreFinishAsync(r.RunId!, json, CancellationToken.None);
 
-    private static string Answer(string chosen, params (string Id, string Action)[] items)
-        => $$"""{"responses": [{{string.Join(", ", items.Select(i => $$"""{"id": "{{i.Id}}", "action": "{{i.Action}}", "reasoning": "{{(i.Action == "reject" ? $"Not worth it ({i.Id})." : "Agreed.")}}"}"""))}}], "chosen": {{chosen}}}""";
+    private static string Answer(params (string Id, string Action)[] items)
+        => $$"""{"responses": [{{string.Join(", ", items.Select(i => $$"""{"id": "{{i.Id}}", "action": "{{i.Action}}", "reasoning": "{{(i.Action == "reject" ? $"Not worth it ({i.Id})." : "Agreed.")}}"}"""))}}]}""";
 
     private static RunState State(TestEnv env, CommandResult r) => RunReader.LoadState(env.Run(r));
 
@@ -57,46 +57,45 @@ public class ExploreTests
         Assert.DoesNotContain("apply the fixes", v.Body);
 
         // Invalid answers keep it waiting and repeat the finish command.
-        var bad = await Finish(env, r, Resp(("E.1", "fix"), ("E.2", "fix"), ("E.3", "reject")));
+        var bad = await Finish(env, r, Answer(("E.1", "fix"), ("E.2", "fix")));
         Assert.Equal(("invalid_response", 2), (bad.Status, bad.ExitCode));
-        Assert.Contains("missing \"chosen\"", bad.Body);
+        Assert.Contains("missing responses for: E.3", bad.Body);
         Assert.Contains("explore finish", bad.Body);
-        bad = await Finish(env, r, Answer("""["E.3"]""", ("E.1", "fix"), ("E.2", "fix"), ("E.3", "reject")));
-        Assert.Contains("\"E.3\" is not one you accepted", bad.Body);
+        bad = await Finish(env, r, Answer(("E.1", "fix"), ("E.2", "ask"), ("E.3", "reject")));
+        Assert.Contains("must be \"fix\" or \"reject\"", bad.Body);
 
-        var done = await Finish(env, r, Answer("""["E.1"]""", ("E.1", "fix"), ("E.2", "fix"), ("E.3", "reject")));
+        var done = await Finish(env, r, Answer(("E.1", "fix"), ("E.2", "fix"), ("E.3", "reject")));
         Assert.Equal("done", done.Status);
-        Assert.Contains("## Exploration finished: the author chose E.1", done.Body);
+        Assert.Contains("## Exploration finished: the author accepted E.1, E.2", done.Body);
         Assert.Contains("## Hindsight", done.Body);
         s = State(env, r);
         Assert.Equal(Outcome.Explored, s.Finished!.Outcome);
-        Assert.Equal(["E.1"], RunReader.LoadRound(env.Run(r), 1).Response!.Chosen);
+        Assert.Contains("Accepted: E.1, E.2.", env.Engine.Show(r.RunId!).Body);
 
-        // A second finish fails; the hindsight may regret an accepted finding that wasn't chosen.
-        var again = await Finish(env, r, Answer("[]", ("E.1", "fix"), ("E.2", "fix"), ("E.3", "reject")));
+        // A second finish fails; the hindsight may regret an accepted finding.
+        var again = await Finish(env, r, Answer(("E.1", "fix"), ("E.2", "fix"), ("E.3", "reject")));
         Assert.Equal(1, again.ExitCode);
         Assert.Contains("not waiting for the author", again.Body);
         var h = env.Engine.Hindsight(r.RunId!, """{"usefulness": 6, "acceptedWrongly": [{"id": "E.2", "why": "Churn."}], "rejectedWrongly": [], "notes": "Fine."}""");
         Assert.Equal("hindsight_saved", h.Status);
 
         var table = SummaryTable.Build(State(env, r), RunReader.LoadRounds(env.Run(r), State(env, r)), DateTimeOffset.Now);
-        Assert.Equal(["chosen", "accepted", "rejected"], table.Rounds[0].Findings.Select(f => f.Action));
-        Assert.Equal("Exploration answered: the author chose E.1.", table.Outcome);
+        Assert.Equal(["accepted", "accepted", "rejected"], table.Rounds[0].Findings.Select(f => f.Action));
+        Assert.Equal("Exploration answered: the author accepted E.1, E.2.", table.Outcome);
     }
 
     [Fact]
     public void An_explore_answer_is_parsed_strictly_and_kept_in_the_round_order()
     {
-        var dup = Validation.ExploreResponse("""{"responses": [], "chosen": [], "chosen": []}""", ["E.1"]);
+        var dup = Validation.ExploreResponse("""{"responses": [], "responses": []}""", ["E.1"]);
         Assert.False(dup.Ok);
         Assert.Contains("not valid JSON", dup.ErrorText);
 
         var v = Validation.ExploreResponse("""
-            {"responses": [{"id": "E.2", "action": "reject", "reasoning": "no"}, {"id": "E.1", "action": "fix"}], "chosen": ["E.1"]}
+            {"responses": [{"id": "E.2", "action": "reject", "reasoning": "no"}, {"id": "E.1", "action": "fix"}]}
             """, ["E.1", "E.2"]);
         Assert.True(v.Ok, v.ErrorText);
         Assert.Equal(["E.1", "E.2"], v.Value!.Responses.Select(x => x.Id));
-        Assert.Equal(["E.1"], v.Value.Chosen);
     }
 
     [Fact]
@@ -105,12 +104,12 @@ public class ExploreTests
         using var env = new TestEnv(Script(Out(Finding("design", "A"))));
         var r = await Explore(env);
         await env.Engine.CancelAsync(r.RunId!);
-        var f = await Finish(env, r, Answer("[]", ("E.1", "reject")));
+        var f = await Finish(env, r, Answer(("E.1", "reject")));
         Assert.Equal(1, f.ExitCode);
         Assert.Equal(Outcome.Cancelled, State(env, r).Finished!.Outcome);
 
         var review = await env.Start();
-        f = await Finish(env, review, Answer("[]", ("R1.1", "reject")));
+        f = await Finish(env, review, Answer(("R1.1", "reject")));
         Assert.Equal("error", f.Status);
         Assert.Contains("review next", f.Body);
     }
@@ -128,7 +127,7 @@ public class ExploreTests
             ],
         });
         var r1 = await Explore(env);
-        await Finish(env, r1, Answer("[]", ("E.1", "reject"), ("E.2", "fix")));
+        await Finish(env, r1, Answer(("E.1", "reject"), ("E.2", "fix")));
 
         IReadOnlyCollection<string>? earlier = null;
         env.Fake.OnCall = c => earlier = c.EarlierIds;
@@ -140,7 +139,7 @@ public class ExploreTests
         var ledger = RunFiles.ReadJson(env.Run(r2).Round(1).Ledger, BobarJson.Compact.LedgerFile)!;
         Assert.Equal(("P1", r1.RunId, "E.1"), (ledger.Entries[0].Id, ledger.Entries[0].Run, ledger.Entries[0].Finding));
         Assert.Contains("(repeated from P1)", r2.Body);
-        await Finish(env, r2, Answer("[]", ("E.1", "reject")));
+        await Finish(env, r2, Answer(("E.1", "reject")));
 
         var r3 = await Explore(env);
         var p3 = File.ReadAllText(env.Run(r3).Round(1).Prompt);
@@ -153,7 +152,7 @@ public class ExploreTests
     public void Ledger_drops_a_rejection_the_author_later_accepted()
     {
         static ReviewFile Review(params StoredFinding[] f) => new() { Round = 1, Findings = [.. f] };
-        static ResponseFile Resp(params (string Id, AuthorAction A)[] r) => new() { Responses = [.. r.Select(x => new AuthorResponseItem { Id = x.Id, Action = x.A, Reasoning = "No.\nReally." })], Chosen = [] };
+        static ResponseFile Resp(params (string Id, AuthorAction A)[] r) => new() { Responses = [.. r.Select(x => new AuthorResponseItem { Id = x.Id, Action = x.A, Reasoning = "No.\nReally." })] };
         var runs = new List<ExploreRunData>
         {
             new("r1", Review(new StoredFinding { Id = "E.1", Title = "A", Refs = ["a.cs:1-3", "a.cs:9", "b.cs"] }), Resp(("E.1", AuthorAction.Reject)), null),
@@ -191,18 +190,6 @@ public class ExploreTests
         Assert.StartsWith("{\"id\":\"E.2\"", lines[1]);
         Assert.Equal("E", prefix);
         Assert.Contains("the author starts reading each finding", File.ReadAllText(env.Run(r).Round(1).Prompt));
-    }
-
-    [Fact]
-    public async Task A_review_records_the_exploration_it_implements()
-    {
-        using var env = new TestEnv(Script(Out(Finding("design", "A")), Out()));
-        var ex = await Explore(env);
-        await Finish(env, ex, Answer("""["E.1"]""", ("E.1", "fix")));
-        var r = await env.Engine.StartAsync("fake", "Cleanup.", env.Repo.Dir, CancellationToken.None, exploreRun: ex.RunId![^4..]);
-        Assert.Equal(ex.RunId, State(env, r).Started!.ExploreRun);
-        var bad = await env.Engine.StartAsync("fake", "Cleanup.", env.Repo.Dir, CancellationToken.None, exploreRun: r.RunId);
-        Assert.Contains("is a review run", bad.Body);
     }
 
     [Fact]

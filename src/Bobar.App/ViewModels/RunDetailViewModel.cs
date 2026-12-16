@@ -68,8 +68,7 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
         Subtitle = started is null ? ""
             : s.IsDiscuss ? $"{(s.Repo.Length == 0 ? "no folder" : s.Repo)} · discussion between {string.Join(", ", started.Discussers.Select(d => d.Config.ModelWithEffort))} · {s.MaxRounds} rounds"
             : s.IsExplore ? $"{s.RepoName} · exploration by {started.ReviewerConfig.ModelWithEffort}"
-            : $"{s.RepoName}{CommitsLabel(started)} · {started.ReviewerConfig.ModelWithEffort} · max {s.MaxRounds} rounds"
-              + (started.ExploreRun is { } er ? $" · implements findings of exploration {er}" : "");
+            : $"{s.RepoName}{CommitsLabel(started)} · {started.ReviewerConfig.ModelWithEffort} · max {s.MaxRounds} rounds";
         StatusLabel = status.Label();
         BadgeBrush = RunItemViewModel.Badge(status);
         CanCancel = s.Finished is null;

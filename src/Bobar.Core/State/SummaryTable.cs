@@ -105,8 +105,7 @@ public static class SummaryTable
                 : "";
 
             var answers = data?.Response?.Responses.ToDictionary(x => x.Id) ?? [];
-            var chosen = data?.Response?.Chosen;
-            var findings = stored.Select(f => Row(f, answers.GetValueOrDefault(f.Id), verdicts, decisions, s.IsExplore, chosen?.Contains(f.Id) == true)).ToList();
+            var findings = stored.Select(f => Row(f, answers.GetValueOrDefault(f.Id), verdicts, decisions, s.IsExplore)).ToList();
 
             rows.Add(new RoundRow(r.Number, acting ? RowState.AuthorActing : RowState.Done, chips, string.Join(" · ", notes),
                 resp?.Fix.Total ?? dFix, resp?.Rejected ?? dReject, authorNote,
@@ -191,11 +190,11 @@ public static class SummaryTable
     }
 
     /// <param name="answer">The author's response to it, which wins over a declared verdict.</param>
-    /// <param name="explore">An exploration's finding: accepted (and maybe chosen) rather than fixed.</param>
+    /// <param name="explore">An exploration's finding: accepted rather than fixed.</param>
     private static FindingRow Row(StoredFinding f, AuthorResponseItem? answer, IReadOnlyDictionary<string, AuthorAction>? verdicts, DecisionsFile? decisions,
-        bool explore = false, bool chosen = false)
+        bool explore = false)
     {
-        var action = answer is not null ? answer.Action switch { AuthorAction.Reject => "rejected", AuthorAction.Ask => "asked", _ => !explore ? "fixed" : chosen ? "chosen" : "accepted" }
+        var action = answer is not null ? answer.Action switch { AuthorAction.Reject => "rejected", AuthorAction.Ask => "asked", _ => explore ? "accepted" : "fixed" }
             : verdicts is not null && verdicts.TryGetValue(f.Id, out var v) ? v switch { AuthorAction.Reject => "rejected", AuthorAction.Ask => "asking", _ => explore ? "accepting" : "fixing" }
             : null;
         return new FindingRow(f.Id, f.Severity, f.Title, action,

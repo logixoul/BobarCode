@@ -30,10 +30,9 @@ public static class Program
         var descOpt = new Option<string?>("--desc") { Description = "File with the change description, or - for stdin (required unless --from; with --from, optional extra notes)" };
         var fromOpt = new Option<string?>("--from") { Description = "Review the commits from this one (inclusive) to HEAD, plus anything uncommitted; e.g. HEAD~2 for the last 3. Their messages are the description." };
         var repoOpt = new Option<string?>("--repo") { Description = "Repository directory (default: current directory)" };
-        var exploreRunOpt = new Option<string?>("--explore-run") { Description = "The explore run whose findings this change implements (shown in BobarCode)" };
         var planOpt = new Option<bool>("--plan") { Description = "The change is a plan file (/bplan); BobarCode labels the run as a plan review" };
         var nameOpt = new Option<string?>("--name") { Description = "A short human-readable name for the run, shown in BobarCode (default: the repo's folder name)" };
-        var start = new Command("start", "Create a run and run review 1") { reviewerOpt, descOpt, fromOpt, repoOpt, exploreRunOpt, planOpt, nameOpt };
+        var start = new Command("start", "Create a run and run review 1") { reviewerOpt, descOpt, fromOpt, repoOpt, planOpt, nameOpt };
         start.SetAction(async (pr, ct) =>
         {
             var descArg = pr.GetValue(descOpt);
@@ -45,7 +44,7 @@ public static class Program
                 desc = await TryReadInput(stdout, descArg);
                 if (desc is null) return 1;
             }
-            var r = await engine.StartAsync(pr.GetValue(reviewerOpt)!, desc, pr.GetValue(repoOpt) ?? Environment.CurrentDirectory, ct, from, pr.GetValue(exploreRunOpt), pr.GetValue(planOpt), pr.GetValue(nameOpt));
+            var r = await engine.StartAsync(pr.GetValue(reviewerOpt)!, desc, pr.GetValue(repoOpt) ?? Environment.CurrentDirectory, ct, from, pr.GetValue(planOpt), pr.GetValue(nameOpt));
             return Print(stdout, r);
         });
 
@@ -56,9 +55,9 @@ public static class Program
             if (await TryReadInput(stdout, pr.GetValue(promptOpt)!) is not { } task) return 1;
             return Print(stdout, await engine.ExploreStartAsync(pr.GetValue(reviewerOpt)!, task, pr.GetValue(repoOpt) ?? Environment.CurrentDirectory, ct));
         });
-        var exploreResponseOpt = new Option<string>("--response") { Description = "File with the answer JSON (responses + chosen), or - for stdin", Required = true };
+        var exploreResponseOpt = new Option<string>("--response") { Description = "File with the answer JSON, or - for stdin", Required = true };
         var exploreRunArg = new Argument<string>("run") { Description = "Run id (or a unique part of it)" };
-        var exploreFinish = new Command("finish", "Answer an exploration (accept/reject each finding, and the ones you chose) and end it") { exploreRunArg, exploreResponseOpt };
+        var exploreFinish = new Command("finish", "Answer an exploration (accept/reject each finding) and end it") { exploreRunArg, exploreResponseOpt };
         exploreFinish.SetAction(async (pr, ct) =>
         {
             if (await TryReadInput(stdout, pr.GetValue(exploreResponseOpt)!) is not { } text) return 1;

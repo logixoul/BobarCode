@@ -37,8 +37,7 @@ public static partial class CliOutput
         sb.Append($"## The explorer returned {Summary.Plural(review.Findings.Count, "finding")} ({Summary.CountsText(counts)})\n\n");
         foreach (var f in review.Findings) Rendering.AppendFinding(sb, f, "###");
         sb.Append("---\n\n");
-        sb.Append("For each finding, decide honestly whether to accept it (`fix`) or reject it, with a concrete reason; for a reject, one sentence naming the path or symbol (later explorations see it). ");
-        sb.Append("Then choose which accepted ones you will implement now (`chosen`, or [] for none). ");
+        sb.Append("For each finding, decide honestly whether to accept it (`fix`: you will implement it) or reject it, with a concrete reason; for a reject, one sentence naming the path or symbol (later explorations see it). ");
         sb.Append($"To show your verdicts in BobarCode while you decide: `{Cli} review verdicts {s.RunId} --fix <ids> --reject <ids>` (display only). ");
         sb.Append("Edit nothing until this command returns `done`:\n\n");
         sb.Append(FinishCommand(s.RunId, review.Findings.Select(f => f.Id)));
@@ -46,7 +45,7 @@ public static partial class CliOutput
     }
 
     public static string FinishCommand(string runId, IEnumerable<string> ids)
-        => ResponseCommand($"explore finish {runId}", ids, "],\n \"chosen\": [\"<accepted ids you will implement>\"]}", "fix|reject");
+        => ResponseCommand($"explore finish {runId}", ids, "]}", "fix|reject");
 
     public static CommandResult InvalidExploreResponse(RunState s, IEnumerable<string> ids, string errors)
         => new(Statuses.InvalidResponse, s.RunId, 1,

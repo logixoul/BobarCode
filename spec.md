@@ -90,7 +90,7 @@ scripts/make-ico.ps1           regenerates src/Bobar.App/Assets/icon.ico from ic
     findings.jsonl       streaming reviewers only, append-only: each finding as it was reported ({"id", ...finding, "t"}), and {"restart": true} where a retried call started over
     verdicts.jsonl       the author's verdicts declared before its response (`review verdicts`), one line per call ({"t", "fix": [ids], "reject": [ids], "ask": [ids]}); display only, except that an ask shows the user the question at once
     review.json          validated reviewer output plus CLI-assigned ids
-    response.json        validated author response (an explore run's also has `chosen`)
+    response.json        validated author response
     ledger.json          explore runs only: which earlier rejection each P id in the prompt stands for (§8a)
   round-2/ …
   user-answers.jsonl     your answers to the author's questions during the loop (written by the GUI, append-only; §5a)
@@ -317,13 +317,12 @@ A one-shot exploration of the whole repo, used by the `bexplore-cleanup` skill (
 | Command | Does | Result statuses |
 |---|---|---|
 | `explore start --reviewer <shorthand> --prompt <file\|->` [`--repo <dir>`] | creates the run (`kind: "explore"`, maxRounds 1): snapshots the working state (for a streaming reviewer), writes the task to `desc.md`, and makes one reviewer call | `findings`, `done` (no findings), `cancelled`, `error` |
-| `explore finish <run> --response <file\|->` | the author's answer: `{"responses": [{"id", "action": "fix"\|"reject", "reasoning"}], "chosen": [ids]}`, where `fix` means accepted, every finding is answered, a reject needs a reasoning, and `chosen` (accepted ids to implement now; may be empty) is required. Ends the run `explored` | `done`, `invalid_response` (exit 2), `error` |
+| `explore finish <run> --response <file\|->` | the author's answer: `{"responses": [{"id", "action": "fix"\|"reject", "reasoning"}]}`, where `fix` means accepted (the author implements every accepted finding), every finding is answered, and a reject needs a reasoning. Ends the run `explored` | `done`, `invalid_response` (exit 2), `error` |
 
 - Finding ids are `E.<n>`. `review next` refuses an explore run, and `explore finish` refuses a review run or an explore run that isn't waiting for the author (answered, cancelled). `review show`, `stream`, `verdicts` (display only: "accept"), `cancel` and `hindsight` work on both; their messages point an explore run at `explore finish`.
 - There is no user-decisions step: the author's answer is final, and the GUI shows it.
 - **Prompt:** the task, the repo's `CLAUDE.md` / `AGENTS.md`, `reviewerInstructions`, the rule that each title names the symbol it is about (line numbers drift), and the **past rejections**: one line per record, `P<n>  <paths>  <title> - rejected: <reason>`, with "don't propose these again unless you have a new argument; if you do, set `previousId` to its P id". `previousId` must name one of them.
 - **The ledger** (`ExploreLedger.Build`, pure) is built from the files of every finished (`explored`) explore run of the same repo, oldest first by start time: each rejected finding becomes a record (refs without line numbers, title, reason). A finding whose `previousId` names a P id (resolved through that run's `ledger.json`) replaces the record it re-proposes, so only the latest verdict of each chain counts: a re-proposal the author accepted drops the old rejection. All records go in the prompt, with no cap.
-- `review start --explore-run <run>` records the exploration a cleanup review implements; the GUI shows it in the run's header.
 - `review start --plan` marks a review of a plan file (`/bplan`): it runs as any review, recorded as `kind: "plan"`; the GUI's sidebar badge shows PLN instead of REV.
 - `review start --name <text>` gives the run a human-readable name for the GUI (whitespace collapsed to single spaces; blank or absent: the repo dir name). The skills have the author make one up from the change under review.
 
@@ -417,7 +416,7 @@ claude -p --output-format stream-json --verbose --model <m> --effort <e>
 
 | type | fields |
 |---|---|
-| `run_started` | repo, base, seed, commits (sha + message; `--from` only), reviewer shorthand + resolved config, maxRounds; `kind: "explore"` for an explore run, `"discuss"` for a discussion, `"plan"` for a plan review (`--plan`) (absent: a code review); `exploreRun`, the explore run a review implements (`--explore-run`); `name`, the display name (a review's `--name`, else the id's name part); `project`, the main checkout's folder name from `git rev-parse --git-common-dir` (the same for all of a repo's worktrees; absent outside git) |
+| `run_started` | repo, base, seed, commits (sha + message; `--from` only), reviewer shorthand + resolved config, maxRounds; `kind: "explore"` for an explore run, `"discuss"` for a discussion, `"plan"` for a plan review (`--plan`) (absent: a code review); `name`, the display name (a review's `--name`, else the id's name part); `project`, the main checkout's folder name from `git rev-parse --git-common-dir` (the same for all of a repo's worktrees; absent outside git) |
 | `review_requested` | round |
 | `reviewer_retry` | round, reason, delaySeconds, fresh (a failed resume redone in a fresh session) |
 | `review_received` | round, counts by severity, maintained/new/withdrawn counts, durationMs, usage, costUsd (or null), models, reasoning, sessionId |
@@ -499,7 +498,7 @@ You decided: fix 1. Ending review session.
 
 A fourth skill, `skill/bdiscuss/SKILL.md` (`/bdiscuss <models> [--rounds=<n>] [prompt…]`), runs a discussion (§8b). The prompt is passed verbatim (with a separate "context from the conversation" section only when it relies on the conversation), or summarized from the conversation when absent. `--dir` is the session's folder whenever it has one. Images the user attached are passed with `--image` when the author knows their paths (a pasted image has none: it asks for one, or describes the image). The skill reads every final solution, settles what it safely can, asks the rest with `discuss ask`, writes the report (final solutions, recommendations, rejected ideas), and sends the hindsight.
 
-A third skill, `skill/bexplore-cleanup/SKILL.md` (`/bexplore-cleanup <explorer> <reviewer>`, both required), is meant to run unattended overnight: it stops on a dirty working tree, runs `explore start` with a cleanup task, accepts or rejects each finding (one-sentence rejects, since later explorations see them), picks one cohesive change from the accepted ones (or none, a valid outcome), sends `explore finish`, implements the change, runs the full tests, reviews it with this skill's loop (`--explore-run`), then sends the exploration's hindsight. Design notes: plan.md (while it exists) and DECISIONS_MADE.md.
+A third skill, `skill/bexplore-cleanup/SKILL.md` (`/bexplore-cleanup <explorer>`, required), is meant to run unattended overnight: it stops on a dirty working tree, runs `explore start` with a cleanup task, accepts or rejects each finding (one-sentence rejects, since later explorations see them; rejecting all is a valid outcome), sends `explore finish`, implements every accepted finding one at a time (full tests and typecheck, then one commit per finding on the current branch, never pushed; a finding that turns out wrong is undone and skipped), then sends the exploration's hindsight. No review loop. Design notes: plan.md (while it exists) and DECISIONS_MADE.md.
 
 A second skill, `skill/bplan/SKILL.md` (`/bplan <reviewer> [file]`), writes the plan agreed in the conversation to an uncommitted file (default `plan.md`, kept as it is if it exists) and runs this skill's loop on it with a `--desc` saying to review it as a plan. It defers the loop to this skill instead of repeating it. Design notes: DECISIONS_MADE.md.
 

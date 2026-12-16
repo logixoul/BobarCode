@@ -43,8 +43,6 @@ public sealed record RunStarted : RunEvent
     /// <summary><see cref="RunKinds.Explore"/>, <see cref="RunKinds.Discuss"/>, or <see cref="RunKinds.Plan"/> for a review of a plan
     /// (which runs as any review); null for a review of code (and in older runs).</summary>
     public string? Kind { get; init; }
-    /// <summary>A review only: the explore run whose findings this change implements (`review start --explore-run`).</summary>
-    public string? ExploreRun { get; init; }
     /// <summary>The run's display name: a review's `--name`, else the run id's name part (the repo dir name, or a discussion's topic slug). Null in older runs.</summary>
     public string? Name { get; init; }
     /// <summary>The project the repo belongs to (the main checkout's folder name, shared by its worktrees); the GUI groups runs by it. Null in older runs and outside git.</summary>
