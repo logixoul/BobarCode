@@ -58,9 +58,6 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
 
     [ObservableProperty] public partial IReadOnlyList<string> Headers { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<string> Totals { get; set; } = [];
-    [ObservableProperty] public partial int Columns { get; set; } = 1;
-    [ObservableProperty] public partial string TotalTime { get; set; } = "";
-    [ObservableProperty] public partial string TotalCost { get; set; } = "";
     [ObservableProperty] public partial bool HasRows { get; set; }
     [ObservableProperty] public partial string Outcome { get; set; } = "";
     [ObservableProperty] public partial bool HasOutcome { get; set; }
@@ -102,8 +99,7 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
     {
         var m = DiscussTableModel.Build(s, DateTimeOffset.Now);
         if (!m.Discussers.SequenceEqual(Headers)) Headers = m.Discussers.ToList();
-        Columns = Math.Max(1, m.Discussers.Count);
-        TableMinWidth = 80 + Columns * 150;
+        TableMinWidth = 80 + Math.Max(1, m.Discussers.Count) * 150;
         for (var i = 0; i < m.Rows.Count; i++)
         {
             if (i >= Rows.Count) Rows.Add(new DiscussRowViewModel(m.Rows[i].Round));
@@ -117,11 +113,9 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
         while (Rows.Count > m.Rows.Count) Rows.RemoveAt(Rows.Count - 1);
         HasRows = Rows.Count > 0;
         if (!m.Totals.SequenceEqual(Totals)) Totals = m.Totals.ToList();
-        TotalTime = m.TotalTime;
         Caption = "Click a participant's cell to read its reply or watch its activity."
-            + (TotalTime.Length > 0 && s.DiscussionEnded is not null ? $" The discussion took {TotalTime} (rounds run in parallel)." : "");
+            + (m.TotalTime.Length > 0 && s.DiscussionEnded is not null ? $" The discussion took {m.TotalTime} (rounds run in parallel)." : "");
         UpdateSelection();
-        TotalCost = m.TotalCost;
         Outcome = m.Outcome;
         HasOutcome = Outcome.Length > 0;
         OutcomeIsGood = m.OutcomeKind == Core.Model.Outcome.Reported;

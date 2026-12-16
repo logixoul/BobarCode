@@ -14,7 +14,7 @@ public sealed record DiscussCell(string Discusser, int Round, DiscussCellState S
 public sealed record DiscussRow(int Round, IReadOnlyList<DiscussCell> Cells);
 
 /// <summary>The discussion's table: rounds × participants, per-participant totals, and how it stands. Pure.</summary>
-public sealed record DiscussTableModel(IReadOnlyList<string> Discussers, IReadOnlyList<DiscussRow> Rows, IReadOnlyList<string> Totals, string TotalTime, string TotalCost, string Outcome, Outcome? OutcomeKind)
+public sealed record DiscussTableModel(IReadOnlyList<string> Discussers, IReadOnlyList<DiscussRow> Rows, IReadOnlyList<string> Totals, string TotalTime, string Outcome, Outcome? OutcomeKind)
 {
     public static DiscussTableModel Build(RunState s, DateTimeOffset now)
     {
@@ -60,12 +60,8 @@ public sealed record DiscussTableModel(IReadOnlyList<string> Discussers, IReadOn
         }).ToList();
         // Rounds run in parallel, so the discussion took as long as each round's slowest reply.
         var wall = s.DiscussRounds.Sum(r => r.Replies.Count == 0 ? 0 : r.Replies.Values.Max(x => x.DurationMs));
-        var paid = replies.Where(x => configs.GetValueOrDefault(x.Discusser)?.Kind != ReviewerKinds.Claude).ToList();
-        var totalCost = paid.Count == 0 ? (replies.Count == 0 ? "" : "subscription")
-            : paid.Any(x => x.CostUsd is null) ? "cost unknown"
-            : Summary.Cost(paid.Sum(x => x.CostUsd!.Value), (ReviewerConfig?)null);
 
-        return new DiscussTableModel(discussers, rows, totals, replies.Count == 0 ? "" : Summary.Duration(TimeSpan.FromMilliseconds(wall)), totalCost, OutcomeText(s), s.Finished?.Outcome);
+        return new DiscussTableModel(discussers, rows, totals, replies.Count == 0 ? "" : Summary.Duration(TimeSpan.FromMilliseconds(wall)), OutcomeText(s), s.Finished?.Outcome);
     }
 
     private static string OutcomeText(RunState s)
