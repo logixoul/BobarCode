@@ -60,7 +60,6 @@ public sealed partial class ReviewEngine(EngineOptions options)
         try { config = ConfigStore.Load(Paths); }
         catch (ConfigException ex) { return Fail(ex.Message); }
         var keys = KeysEnv.Load(Paths.KeysFile);
-        var redactor = keys.Redactor();
 
         if (!TryReviewerConfig(config, reviewer, out var rcfg))
             return Fail($"Unknown reviewer '{reviewer}'. Configured: {string.Join(", ", config.Reviewers.Keys)} (edit {Paths.ConfigFile}).");
@@ -87,21 +86,37 @@ public sealed partial class ReviewEngine(EngineOptions options)
             project = await GitCli.ProjectNameAsync(repo, ct);
         }
         catch (GitException ex) { return Fail(ex.Message); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new(Statuses.Cancelled, null, null, "Interrupted before the run was created.", 1); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return NotCreated; }
         if (string.IsNullOrWhiteSpace(diff))
             return Fail(from is null
                 ? $"There are no uncommitted changes in {repo} to review."
                 : $"The commits from {from} to HEAD (plus the working tree) make no net change in {repo}.");
         if (from is not null) description = CommitsDescription(commits, dirty, description);
 
-        var run = NewRun(RepoName(repo));
+        var started = new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, Name = RunName(name, repo), Project = project };
+        return await StartRepoRunAsync(config, keys, started, description!, tree, (r1, red) => RunFiles.WriteText(r1.Diff, diff, red), null, ct);
+    }
+
+    /// <summary>A start command's result when it was interrupted before it created the run.</summary>
+    private static CommandResult NotCreated => new(Statuses.Cancelled, null, null, "Interrupted before the run was created.", 1);
+
+    /// <summary>
+    /// The shared end of `start` and `explore start`, once their checks have passed: creates and locks the run, writes
+    /// desc.md, run_started and round 1's tree.txt (plus what <paramref name="round1"/> adds: the diff or the ledger),
+    /// then runs round 1.
+    /// </summary>
+    private async Task<CommandResult> StartRepoRunAsync(AppConfig config, KeysEnv keys, RunStarted started, string desc, string tree,
+        Action<RoundPaths, Redactor> round1, (string Lines, List<string> Ids)? exploration, CancellationToken ct)
+    {
+        var redactor = keys.Redactor();
+        var run = NewRun(RepoName(started.Repo));
         using var lk = RunLock.TryAcquire(run) ?? throw new IOException($"could not lock the new run {run.RunId}");
-        var ctx = new Ctx(this, run, config, keys, redactor);
-        RunFiles.WriteText(run.Desc, description!.Trim() + "\n", redactor);
-        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, Name = RunName(name, repo), Project = project });
+        var ctx = new Ctx(this, run, config, keys, redactor) { Exploration = exploration };
+        RunFiles.WriteText(run.Desc, desc.Trim() + "\n", redactor);
+        ctx.Append(started);
         var r1 = run.Round(1);
         RunFiles.WriteText(r1.Tree, tree + "\n", redactor);
-        RunFiles.WriteText(r1.Diff, diff, redactor);
+        round1(r1, redactor);
         using var watch = new CancelWatch(run, ct, o.CancelPollInterval);
         return await Guarded(ctx, 1, () => ReviewRoundAsync(ctx, 1, watch.Token), watch.Token);
     }
@@ -135,7 +150,6 @@ public sealed partial class ReviewEngine(EngineOptions options)
         try { config = ConfigStore.Load(Paths); }
         catch (ConfigException ex) { return Fail(ex.Message); }
         var keys = KeysEnv.Load(Paths.KeysFile);
-        var redactor = keys.Redactor();
         if (!TryReviewerConfig(config, reviewer, out var rcfg))
             return Fail($"Unknown reviewer '{reviewer}'. Configured: {string.Join(", ", config.Reviewers.Keys)} (edit {Paths.ConfigFile}).");
         if (string.IsNullOrWhiteSpace(task)) return Fail("The task (--prompt) is empty.");
@@ -151,22 +165,13 @@ public sealed partial class ReviewEngine(EngineOptions options)
             project = await GitCli.ProjectNameAsync(repo, ct);
         }
         catch (GitException ex) { return Fail(ex.Message); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new(Statuses.Cancelled, null, null, "Interrupted before the run was created.", 1); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return NotCreated; }
 
         var records = ExploreLedger.Build(LoadExploreRuns(repo));
-        var run = NewRun(RepoName(repo));
-        using var lk = RunLock.TryAcquire(run) ?? throw new IOException($"could not lock the new run {run.RunId}");
-        var ctx = new Ctx(this, run, config, keys, redactor)
-        {
-            Exploration = (ExploreLedger.Lines(records), records.Select((_, i) => ExploreLedger.PId(i)).ToList()),
-        };
-        RunFiles.WriteText(run.Desc, task.Trim() + "\n", redactor);
-        ctx.Append(new RunStarted { T = Now, Repo = repo, Base = seed, Seed = seed, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = 1, Kind = RunKinds.Explore, Name = RepoName(repo), Project = project });
-        var r1 = run.Round(1);
-        RunFiles.WriteText(r1.Tree, tree + "\n", redactor);
-        RunFiles.WriteJson(r1.Ledger, ExploreLedger.File(records), BobarJson.Indented.LedgerFile, redactor);
-        using var watch = new CancelWatch(run, ct, o.CancelPollInterval);
-        return await Guarded(ctx, 1, () => ReviewRoundAsync(ctx, 1, watch.Token), watch.Token);
+        var started = new RunStarted { T = Now, Repo = repo, Base = seed, Seed = seed, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = 1, Kind = RunKinds.Explore, Name = RepoName(repo), Project = project };
+        return await StartRepoRunAsync(config, keys, started, task, tree,
+            (r1, red) => RunFiles.WriteJson(r1.Ledger, ExploreLedger.File(records), BobarJson.Indented.LedgerFile, red),
+            (ExploreLedger.Lines(records), records.Select((_, i) => ExploreLedger.PId(i)).ToList()), ct);
     }
 
     /// <summary>The finished explore runs of <paramref name="repo"/> the author answered, oldest first.</summary>

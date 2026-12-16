@@ -65,7 +65,7 @@ public sealed partial class ReviewEngine
         }
         string? project;
         try { project = folder is null ? null : await GitCli.ProjectNameAsync(folder, ct); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new(Statuses.Cancelled, null, null, "Interrupted before the run was created.", 1); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return NotCreated; }
         List<Attachments.Image> attached;
         try { attached = Attachments.Prepare(images ?? []); }
         catch (IOException ex) { return Fail(ex.Message); }
