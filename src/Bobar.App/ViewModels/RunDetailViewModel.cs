@@ -98,7 +98,7 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
         if (s.Phase == RunPhase.AwaitingDecisions && s.Awaiting is { } aw && !decisionsWritten)
         {
             if (Decisions?.Key != DecisionsViewModel.KeyOf(Paths, aw))
-                Decisions = new DecisionsViewModel(Paths, s, () => main.Redactor, main.Refresh);
+                Decisions = new DecisionsViewModel(Paths, s, () => main.Redactor, main.Refresh, _questions?.Cards);
         }
         else Decisions = null;
         ShowDecisions = Decisions is not null;

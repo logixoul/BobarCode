@@ -29,7 +29,8 @@ public sealed partial class DecisionsViewModel : ObservableObject
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))] public partial bool AllChosen { get; set; }
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SubmitCommand))] public partial bool Busy { get; set; }
 
-    public DecisionsViewModel(RunPaths run, RunState s, Func<Redactor> redactor, Action afterSubmit)
+    /// <param name="drafts">The questions panel's cards: a question's choice and comment carry over to its card here.</param>
+    public DecisionsViewModel(RunPaths run, RunState s, Func<Redactor> redactor, Action afterSubmit, IEnumerable<DecisionCardViewModel>? drafts = null)
     {
         _run = run;
         _redactor = redactor;
@@ -49,6 +50,7 @@ public sealed partial class DecisionsViewModel : ObservableObject
             var thread = RunReader.Thread(rounds, id);
             if (thread.Count == 0) continue;
             var card = new DecisionCardViewModel(thread, asked: aw.Asked.Contains(id));
+            if (drafts?.FirstOrDefault(d => d.Id == id) is { } draft) card.TakeDraft(draft);
             card.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName is nameof(DecisionCardViewModel.IsFix) or nameof(DecisionCardViewModel.IsDismiss)) UpdateAllChosen();
@@ -114,9 +116,9 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     public string Explanation { get; }
     public string Refs { get; }
     public bool HasRefs => Refs.Length > 0;
-    public string AuthorReasoning { get; }
-    /// <summary>Built with the author's response for its last finding (not just a declared verdict).</summary>
-    public bool HasResponse { get; }
+    [ObservableProperty] public partial string AuthorReasoning { get; private set; }
+    /// <summary>The author's response for its last finding is shown (not just a declared verdict).</summary>
+    public bool HasResponse { get; private set; }
     /// <summary>The finding's earlier rounds, oldest first.</summary>
     public IReadOnlyList<ThreadItemViewModel> Thread { get; }
     public bool HasThread => Thread.Count > 0;
@@ -159,14 +161,25 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         IsNit = f.Severity == Core.Model.Severity.Nit;
         Explanation = f.Explanation;
         Refs = string.Join(", ", f.Refs) + string.Concat(f.Warnings.Select(w => $"   ({w})"));
-        HasResponse = resp is not null;
-        AuthorReasoning = resp?.Reasoning ?? (asked ? "(its reasoning comes with its response)" : "(no reasoning recorded)");
+        AuthorReasoning = "";
+        TakeResponse(resp);
         Thread = thread.Take(thread.Count - 1).Select(t => new ThreadItemViewModel(
             $"{t.Finding.Id} [{t.Finding.Severity.Name()}] {t.Finding.Title}",
             t.Finding.Explanation.Trim(),
             t.Response is null ? "" : $"→ Author: {t.Response.Action.Name()}.",
             t.Response?.Reasoning?.Trim() ?? "")).ToList();
     }
+
+    /// <summary>Shows the author's response once it comes. The card is updated in place, not rebuilt, so a comment being typed keeps focus.</summary>
+    public void TakeResponse(AuthorResponseItem? resp)
+    {
+        HasResponse = resp is not null;
+        AuthorReasoning = resp?.Reasoning ?? (IsAsked ? "(its reasoning comes with its response)" : "(no reasoning recorded)");
+    }
+
+    /// <summary>Takes over the choice and comment of the same question's card from the questions panel.</summary>
+    public void TakeDraft(DecisionCardViewModel from) =>
+        (IsFix, IsDismiss, Comment, ShowComment) = (from.IsFix, from.IsDismiss, from.Comment, from.ShowComment);
 
     partial void OnIsFixChanged(bool value)
     {
@@ -218,21 +231,17 @@ public sealed partial class AskedQuestionsViewModel(RunPaths run, Func<Redactor>
         for (var i = 0; i < wanted.Count; i++)
         {
             var card = Cards.FirstOrDefault(c => c.Id == wanted[i].Id);
-            // A card declared with `--ask` is rebuilt once the response brings the author's reasoning, keeping the
-            // choice and comment being typed.
-            if (card is null || (wanted[i].Responded && !card.HasResponse))
+            if (card is null)
             {
                 var thread = wanted[i].Thread();
                 if (thread.Count == 0) continue;
-                var old = card;
                 card = new DecisionCardViewModel(thread, asked: true, send: Send);
-                if (old is not null)
-                {
-                    (card.IsFix, card.IsDismiss, card.Comment, card.ShowComment) = (old.IsFix, old.IsDismiss, old.Comment, old.ShowComment);
-                    Cards[Cards.IndexOf(old)] = card;
-                }
-                else Cards.Insert(Math.Min(i, Cards.Count), card);
+                Cards.Insert(Math.Min(i, Cards.Count), card);
             }
+            // A card declared with `--ask` gets the author's reasoning once the response brings it. It is updated in
+            // place: replacing it would rebuild its controls and take focus from a comment being typed.
+            else if (wanted[i].Responded && !card.HasResponse && wanted[i].Thread() is [.., (_, { } resp)])
+                card.TakeResponse(resp);
             card.Answered = q.Answers.GetValueOrDefault(card.Id) is { } a
                 ? $"You answered: {(a.Decision == UserDecision.Fix ? "fix it" : "don't fix it")}{(string.IsNullOrWhiteSpace(a.Comment) ? "" : $" ({a.Comment.Trim()})")}. "
                   + (q.Delivered.Contains(card.Id) ? "The author has your answer." : "The author gets it with its next result from BobarCode.")
