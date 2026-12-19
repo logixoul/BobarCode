@@ -30,10 +30,12 @@ public sealed partial class ReviewEngine
             return Fail($"{Paths.ConfigFile} has {Summary.Plural(shown, "reviewer")} that isn't hidden; the picker needs {(multi ? "two" : "one")}.");
         if (o.OpenPicker is null) return Fail("There is no BobarCode GUI to pick in: name the reviewer instead.");
 
+        SweepStalePicks();
         var id = $"{Now.ToLocalTime():yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"[..22];
         var request = Paths.PickRequestFile(id);
         var answer = Paths.PickAnswerFile(id);
-        RunFiles.WriteJson(request, new PickRequest { T = Now, Purpose = purpose, Multi = multi }, BobarJson.Indented.PickRequest, Redactor.None);
+        var deadline = Now + o.PickTimeout;
+        RunFiles.WriteJson(request, new PickRequest { T = Now, Purpose = purpose, Multi = multi, Until = deadline }, BobarJson.Indented.PickRequest, Redactor.None);
         try
         {
             try { o.OpenPicker(id); }
@@ -42,7 +44,6 @@ public sealed partial class ReviewEngine
                 return Fail($"Could not open BobarCode to pick in ({ex.Message}): name the reviewer instead.");
             }
             o.Progress.WriteLine(multi ? "Waiting for the user to pick the models in BobarCode..." : "Waiting for the user to pick a reviewer in BobarCode...");
-            var deadline = Now + o.PickTimeout;
             PickAnswer? picked = null;
             while (picked is null)
             {
@@ -68,6 +69,14 @@ public sealed partial class ReviewEngine
             TryDelete(request);
             TryDelete(answer);
         }
+    }
+
+    /// <summary>Pick files a killed CLI left behind (its `finally` never ran): older than a day, so no live pick's.</summary>
+    private void SweepStalePicks()
+    {
+        if (!Directory.Exists(Paths.PicksDir)) return;
+        foreach (var f in Directory.EnumerateFiles(Paths.PicksDir))
+            if (File.GetLastWriteTimeUtc(f) < Now.UtcDateTime - TimeSpan.FromDays(1)) TryDelete(f);
     }
 
     /// <summary>Why the GUI's answer can't be used, or null.</summary>

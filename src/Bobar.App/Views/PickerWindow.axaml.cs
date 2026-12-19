@@ -27,6 +27,8 @@ public partial class PickerWindow : Window
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 
+    private void OnEffortClosed(object? sender, EventArgs e) => ((sender as Control)?.DataContext as PickRowViewModel)?.EffortTouched();
+
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();

@@ -73,8 +73,8 @@ public class PickTests
     public async Task Without_an_efforts_list_every_level_of_the_kind_is_offered()
     {
         using var env = new TestEnv(Clean);
-        Assert.Null(ConfigStore.Load(env.Paths).Reviewers["ergo"].Efforts);
-        var r = await env.Engine.StartAsync("ergo@minimal", "Changed line 2.", env.Repo.Dir, CancellationToken.None);
+        Assert.Null(ConfigStore.Load(env.Paths).Reviewers["terra-old"].Efforts); // from Pi's catalog, not models.json
+        var r = await env.Engine.StartAsync("terra-old@minimal", "Changed line 2.", env.Repo.Dir, CancellationToken.None);
         Assert.Equal("minimal", RunReader.LoadState(env.Run(r)).Started!.ReviewerConfig.Thinking);
     }
 
@@ -110,6 +110,27 @@ public class PickTests
         Assert.DoesNotContain("\"hidden\": false", json);
         // Every default efforts list is valid for its kind (Parse validates).
         ConfigStore.Parse(json, "config.json");
+    }
+
+    [Fact]
+    public void Default_efforts_match_the_bundled_thinking_maps()
+    {
+        // Pi clamps a level its model's thinkingLevelMap doesn't map, so a declared model's efforts must be exactly the mapped ones.
+        var maps = new Dictionary<string, List<string>>();
+        using var doc = JsonDocument.Parse(PiReviewer.Models);
+        foreach (var prov in doc.RootElement.GetProperty("providers").EnumerateObject())
+            foreach (var m in prov.Value.GetProperty("models").EnumerateArray())
+                if (m.TryGetProperty("thinkingLevelMap", out var map))
+                    maps[$"{prov.Name}/{m.GetProperty("id").GetString()}"] = map.EnumerateObject().Where(l => l.Value.ValueKind == JsonValueKind.String).Select(l => l.Name).ToList();
+        var checkedCount = 0;
+        foreach (var (name, r) in AppConfig.CreateDefault().Reviewers.Where(r => r.Value.Kind == ReviewerKinds.Pi))
+        {
+            if (!maps.TryGetValue($"{r.Provider}/{r.Model}", out var mapped)) continue; // from Pi's own catalog
+            Assert.True(r.Efforts is not null, $"{name} needs an efforts list");
+            Assert.Equal(mapped, r.Efforts);
+            checkedCount++;
+        }
+        Assert.True(checkedCount >= 15);
     }
 
     // ───────────────────────────── pick ─────────────────────────────
@@ -175,6 +196,21 @@ public class PickTests
         Assert.Equal("error", r.Status);
         Assert.Contains("Nobody picked in BobarCode", r.Body);
         Assert.False(File.Exists(env.Paths.PickRequestFile(id!)));
+    }
+
+    [Fact]
+    public async Task Pick_records_its_deadline_and_sweeps_stale_files()
+    {
+        using var env = new TestEnv(Clean);
+        Directory.CreateDirectory(env.Paths.PicksDir);
+        var stale = env.Paths.PickRequestFile("old");
+        File.WriteAllText(stale, "{}");
+        File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddDays(-2));
+        PickRequest? seen = null;
+        Answer(env, new PickAnswer { Cancelled = true }, req => seen = req);
+        await env.Engine.PickAsync("breview", multi: false, CancellationToken.None);
+        Assert.False(File.Exists(stale));
+        Assert.InRange(seen!.Until - seen.T, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(11));
     }
 
     [Fact]

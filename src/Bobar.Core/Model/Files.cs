@@ -187,6 +187,8 @@ public sealed class PickRequest
     public string Purpose { get; set; } = "";
     /// <summary>Several models (a discussion) rather than one reviewer.</summary>
     public bool Multi { get; set; }
+    /// <summary>When the CLI stops waiting. The GUI closes its picker then, even if a killed CLI left the file behind.</summary>
+    public DateTimeOffset Until { get; set; }
 }
 
 /// <summary>picks/&lt;id&gt;.answer.json, written by the GUI: the specs picked (`sol@high`), or Cancelled.</summary>

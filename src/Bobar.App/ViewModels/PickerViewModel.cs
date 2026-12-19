@@ -20,6 +20,7 @@ public sealed partial class PickerViewModel : ObservableObject
     private bool _answered;
 
     public string Id { get; }
+    private readonly DateTimeOffset _until;
     public string Purpose { get; }
     public bool Multi { get; }
     public string Title => Multi ? $"Pick the models ({Purpose})" : $"Pick a reviewer ({Purpose})";
@@ -31,6 +32,8 @@ public sealed partial class PickerViewModel : ObservableObject
     public string? Error { get; }
 
     [ObservableProperty] public partial bool CanOk { get; private set; }
+    /// <summary>OK couldn't write the answer: shown above the buttons, and the window stays open to retry or cancel.</summary>
+    [ObservableProperty] public partial string? WriteError { get; private set; }
 
     /// <param name="last">The last pick for this purpose (specs, e.g. sol@high), or null.</param>
     /// <param name="remember">Stores the pick as the purpose's last one (gui.json).</param>
@@ -43,6 +46,7 @@ public sealed partial class PickerViewModel : ObservableObject
         Id = id;
         Purpose = request.Purpose;
         Multi = request.Multi;
+        _until = request.Until;
         AppConfig? config = null;
         try { config = ConfigStore.Parse(File.ReadAllText(paths.ConfigFile), paths.ConfigFile); }
         catch (Exception ex) when (ex is ConfigException or IOException or UnauthorizedAccessException) { Error = ex.Message; }
@@ -76,14 +80,14 @@ public sealed partial class PickerViewModel : ObservableObject
 
     private void Update() => CanOk = Error is null && Rows.Count(r => r.IsPicked) >= (Multi ? 2 : 1) && (Multi || Rows.Count(r => r.IsPicked) == 1);
 
-    /// <summary>The CLI stopped waiting (its request is gone): the window closes without answering.</summary>
-    public bool RequestGone => !File.Exists(_paths.PickRequestFile(Id));
+    /// <summary>The CLI stopped waiting (its request is gone, or past its deadline when a killed CLI left it): the window closes without answering.</summary>
+    public bool RequestGone => !File.Exists(_paths.PickRequestFile(Id)) || (_until != default && DateTimeOffset.Now > _until);
 
     public bool Ok()
     {
         if (!CanOk) return false;
         var picks = Rows.Where(r => r.IsPicked).Select(r => r.Spec).ToList();
-        Answer(new PickAnswer { Picks = picks });
+        if (!Answer(new PickAnswer { Picks = picks })) return false;
         _remember(picks);
         return true;
     }
@@ -96,12 +100,19 @@ public sealed partial class PickerViewModel : ObservableObject
         _closed();
     }
 
-    private void Answer(PickAnswer answer)
+    /// <summary>Writes the answer once; false when the write failed (<see cref="WriteError"/> says why).
+    /// True when there's nothing to write: already answered, or the CLI stopped waiting.</summary>
+    private bool Answer(PickAnswer answer)
     {
-        if (_answered || RequestGone) return;
-        _answered = true;
+        if (_answered || RequestGone) return true;
         try { RunFiles.WriteJson(_paths.PickAnswerFile(Id), answer, BobarJson.Indented.PickAnswer, Redactor.None); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // the CLI then times out
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            WriteError = $"Could not write the answer ({e.Message}). Try again, or cancel.";
+            return false;
+        }
+        _answered = true;
+        return true;
     }
 }
 
@@ -134,6 +145,12 @@ public sealed partial class PickRowViewModel : ObservableObject
     }
 
     partial void OnIsPickedChanged(bool value) => _owner.OnPicked(this);
+
+    /// <summary>The row's effort dropdown closed: ticks the row, even when the level chosen was the one already shown.</summary>
+    public void EffortTouched()
+    {
+        if (!IsPicked && Efforts.Count > 0) IsPicked = true;
+    }
 
     /// <summary>Choosing an effort picks the row too.</summary>
     partial void OnEffortChanged(string? value)
