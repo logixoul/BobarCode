@@ -76,7 +76,7 @@ public static partial class CliOutput
         var why = a.Reason switch
         {
             AwaitReason.Deadlock => $"The reviewer maintained {Summary.Plural(rejected.Count, "finding")} you rejected ({string.Join(", ", rejected)}), so the loop is deadlocked.",
-            AwaitReason.Questions => "You handed the remaining findings to the user, so there is nothing for the reviewer to look at again.",
+            AwaitReason.Questions => "Nothing is left for the reviewer: it found nothing more, or you handed the remaining findings to the user.",
             _ => rejected.Count > 0
                 ? $"The round cap ({s.MaxRounds}) was reached with {Summary.Plural(rejected.Count, "rejected finding")} ({string.Join(", ", rejected)})."
                 : $"The round cap ({s.MaxRounds}) was reached.",

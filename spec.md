@@ -158,7 +158,7 @@ Each finding returned may carry `previousId`, meaning "this is my earlier findin
 
 | When | Condition | Result |
 |---|---|---|
-| after review k | 0 findings | **done: clean** |
+| after review k | 0 findings | **awaiting decisions** (questions) if a question is still unanswered, else **done: clean** |
 | after response k | k = `maxRounds` and ≥ 1 rejected | **awaiting decisions** (cap) |
 | after response k | k = `maxRounds` and 0 rejected | **done: cap** (the last fixes are not re-reviewed; the summary says so) |
 | after response k | author accepted ≥ 1 | next round |

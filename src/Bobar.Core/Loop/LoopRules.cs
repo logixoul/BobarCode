@@ -12,9 +12,22 @@ public enum AfterResponse
     DoneSettled,
 }
 
+public enum AfterReview
+{
+    /// <summary>The author answers the round's findings.</summary>
+    Respond,
+    DoneClean,
+    /// <summary>No findings, but the user hasn't answered some of the author's questions yet: they decide them now.</summary>
+    AwaitQuestions,
+}
+
 /// <summary>§5 as pure functions. The loop's end is decided here and nowhere else.</summary>
 public static class LoopRules
 {
+    /// <summary>The stop table's "after review k" row. <paramref name="pendingQuestions"/> as in <see cref="Decide"/>.</summary>
+    public static AfterReview AfterReview(int findings, int pendingQuestions = 0)
+        => findings > 0 ? Loop.AfterReview.Respond : pendingQuestions > 0 ? Loop.AfterReview.AwaitQuestions : Loop.AfterReview.DoneClean;
+
     /// <summary>
     /// The stop table's "after response k" rows, top to bottom. Findings the author asked the user about (`ask`) sit out:
     /// they are neither fixes nor rejects. <paramref name="userFixes"/> counts the user's fix answers handed to the author

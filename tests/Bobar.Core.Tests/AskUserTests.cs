@@ -151,6 +151,38 @@ public class AskUserTests
     }
 
     [Fact]
+    public void A_clean_review_with_an_open_question_awaits_decisions()
+    {
+        Assert.Equal(AfterReview.AwaitQuestions, LoopRules.AfterReview(0, pendingQuestions: 1));
+        Assert.Equal(AfterReview.DoneClean, LoopRules.AfterReview(0));
+        Assert.Equal(AfterReview.Respond, LoopRules.AfterReview(2, pendingQuestions: 1));
+    }
+
+    [Fact]
+    public async Task An_open_question_goes_to_the_decisions_panel_when_the_next_review_is_clean()
+    {
+        using var env = new TestEnv(Script(
+            (1, [Out(Finding("design", "Rename it"), Finding("bug", "Off by one"))]),
+            (2, [Out()])));
+        var r1 = await env.Start();
+        var r2 = await env.Next(r1, Resp(Answer("R1.1", "ask"), Answer("R1.2", "fix", "Fixed.")));
+        Assert.Equal("awaiting_decisions", r2.Status);
+        var aw = State(env, r1).Awaiting!;
+        Assert.Equal((2, AwaitReason.Questions), (aw.Round, aw.Reason));
+        Assert.Equal(["R1.1"], aw.Ids);
+        Assert.Equal(["R1.1"], aw.Asked);
+        Assert.Null(State(env, r1).Finished);
+
+        var wait = env.Engine.WaitAsync(r1.RunId!, CancellationToken.None);
+        Assert.Null(await RunActions.SubmitDecisionsAsync(env.Run(r1), new DecisionsFile { Decisions = [new DecisionItem { Id = "R1.1", Decision = UserDecision.Fix, Comment = "Call it Baz." }] },
+            Redactor.None, TimeProvider.System));
+        var r3 = await wait.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("decided", r3.Status);
+        Assert.Contains("R1.1 [design] Rename it: FIX IT (you asked", r3.Body);
+        Assert.Contains("Call it Baz.", r3.Body);
+    }
+
+    [Fact]
     public async Task Asking_about_everything_answered_in_time_settles_the_run()
     {
         using var env = new TestEnv(Script((1, [Out(Finding("design", "Rename it"))])));

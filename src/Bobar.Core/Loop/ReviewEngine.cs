@@ -825,12 +825,19 @@ public sealed partial class ReviewEngine(EngineOptions options)
             SessionId = res.SessionId,
         });
 
-        if (review.Findings.Count == 0)
+        var pending = review.Findings.Count > 0 ? [] : UserQuestions.Load(run, ctx.State, RunReader.LoadRounds(run, ctx.State)).Pending.Select(f => f.Id).ToList();
+        switch (LoopRules.AfterReview(review.Findings.Count, pending.Count))
         {
-            ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Clean, Message = $"no findings in round {k}" });
-            return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
+            case AfterReview.DoneClean:
+                ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Clean, Message = $"no findings in round {k}" });
+                return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
+            case AfterReview.AwaitQuestions:
+                ctx.Append(new AwaitingDecisions { T = Now, Round = k, Reason = AwaitReason.Questions, Ids = pending, Asked = pending });
+                if (ctx.Config.OpenGuiOnDecisions) TryLaunchGui(run);
+                return WithAnswers(ctx, k, CliOutput.Awaiting(ctx.State, decisionsWritten: false), inLoop: false);
+            default:
+                return WithAnswers(ctx, k, CliOutput.Findings(ctx.State, review), inLoop: true);
         }
-        return WithAnswers(ctx, k, CliOutput.Findings(ctx.State, review), inLoop: true);
     }
 
     private sealed record Checked<T>(ReviewerResult Res, T Value, TokenUsage Usage, int Searches, TimeSpan Duration, bool Repaired);
