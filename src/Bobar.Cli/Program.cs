@@ -20,13 +20,14 @@ public static class Program
         {
             Paths = paths,
             Progress = stderr,
-            LaunchGui = LaunchGui,
+            LaunchGui = run => LaunchGui("--run", run.RunId),
+            OpenPicker = id => LaunchGui("--pick", id),
             Notify = Toast.Show,
         });
 
         var runArg = new Argument<string>("run") { Description = "Run id (or a unique part of it)" };
 
-        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json (e.g. ds-old, sol, opus; 'fake' for testing)", Required = true };
+        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json, optionally @ an effort it offers (e.g. sol, sol@high, opus@max; 'fake' for testing). `pick` asks the user for it.", Required = true };
         var descOpt = new Option<string?>("--desc") { Description = "File with the change description, or - for stdin (required unless --from; with --from, optional extra notes)" };
         var fromOpt = new Option<string?>("--from") { Description = "Review the commits from this one (inclusive) to HEAD, plus anything uncommitted; e.g. HEAD~2 for the last 3. Their messages are the description." };
         var repoOpt = new Option<string?>("--repo") { Description = "Repository directory (default: current directory)" };
@@ -65,7 +66,7 @@ public static class Program
         });
         var explore = new Command("explore", "One-shot explorations of the whole repo (stream, verdicts, cancel, show and hindsight are under `review`)") { exploreStart, exploreFinish };
 
-        var modelsOpt = new Option<string>("--models") { Description = "Comma-separated shorthands from config.json, at least two (e.g. ds-old,opus)", Required = true };
+        var modelsOpt = new Option<string>("--models") { Description = "Comma-separated shorthands from config.json, at least two, each optionally @ an effort (e.g. sol@high,opus)", Required = true };
         var questionOpt = new Option<string>("--prompt") { Description = "File with the question, or - for stdin", Required = true };
         var slugOpt = new Option<string>("--slug") { Description = "Short topic name for the run id: a-z, 0-9 and '-', at most 40 characters", Required = true };
         var dirOpt = new Option<string?>("--dir") { Description = "The folder the question is about (the participants' read-only cwd). Omit when there is none." };
@@ -139,6 +140,11 @@ public static class Program
 
         var review = new Command("review", "The review loop") { start, next, stream, verdicts, wait, cancel, show, hindsight };
 
+        var forOpt = new Option<string>("--for") { Description = "What the pick is for, e.g. breview (BobarCode preselects the last pick made for it)", DefaultValueFactory = _ => "review" };
+        var multiOpt = new Option<bool>("--multi") { Description = "Pick several models (a discussion) instead of one reviewer" };
+        var pick = new Command("pick", "Ask the user in BobarCode which reviewer (or models) and effort to use; prints PICKED: <spec>") { forOpt, multiOpt };
+        pick.SetAction(async (pr, ct) => Print(stdout, await engine.PickAsync(pr.GetValue(forOpt)!, pr.GetValue(multiOpt), ct)));
+
         var runs = new Command("runs", "List recent runs");
         runs.SetAction(pr =>
         {
@@ -146,7 +152,7 @@ public static class Program
             return 0;
         });
 
-        var root = new RootCommand("BobarCode: a review loop between a reviewer model and your Claude Code session") { review, explore, discuss, runs };
+        var root = new RootCommand("BobarCode: a review loop between a reviewer model and your Claude Code session") { review, explore, discuss, pick, runs };
         try
         {
             return await root.Parse(args).InvokeAsync();
@@ -185,12 +191,12 @@ public static class Program
     }
 
     /// <summary>
-    /// Opens bobar.exe (next to bobar-cli.exe) on the run, so that the GUI doesn't inherit our stdout pipe
+    /// Opens bobar.exe (next to bobar-cli.exe) with <paramref name="args"/> (`--run &lt;id&gt;` or `--pick &lt;id&gt;`), so that the GUI doesn't inherit our stdout pipe
     /// (Claude's Bash would otherwise wait for the GUI to exit): ShellExecute on Windows; on macOS `open -n`
     /// on the app bundle we live in (a second instance hands the run to the first and exits), else the
     /// bare binary with its stdio redirected.
     /// </summary>
-    private static void LaunchGui(RunPaths run)
+    private static void LaunchGui(params string[] args)
     {
         var exe = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "bobar.exe" : "bobar");
         if (!File.Exists(exe)) throw new FileNotFoundException($"{exe} does not exist");
@@ -213,8 +219,7 @@ public static class Program
         }
         else
             psi = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        psi.ArgumentList.Add("--run");
-        psi.ArgumentList.Add(run.RunId);
+        foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi);
         if (p is not null && psi.RedirectStandardInput) p.StandardInput.Close();
     }

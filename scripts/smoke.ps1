@@ -31,6 +31,10 @@
   when every participant's round-1 solution (written before seeing the others') contains 7342, i.e. both kinds
   really saw the image.
 
+.PARAMETER Effort
+  Run the reviewer at this effort instead of its configured one (`--reviewer <name>@<effort>`; it must be one of the
+  reviewer's `efforts`). The "reasoning: x -> y" line shows what Pi actually sent.
+
 .PARAMETER ClaudeCommand
   Path to the claude executable for the opus reviewer, when `claude` isn't on PATH.
 
@@ -56,7 +60,8 @@ param(
     [switch]$Web,
     [switch]$Discuss,
     [switch]$Image,
-    [string]$ClaudeCommand
+    [string]$ClaudeCommand,
+    [string]$Effort
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -154,10 +159,11 @@ if ($Discuss) {
 $webTask ="Before you review, you must use your web tools, as a test of them: (1) search the web for ""python builtin sum function documentation"", and (2) fetch https://docs.python.org/3/library/functions.html and quote what it says about sum() in one finding's explanation."
 Set-Content -Encoding utf8 $descFile $(if ($Explore) { "Explore the codebase for opportunities for code cleanup. List high-impact ones only." } elseif ($RepoDir) { $Desc } else { "Changed the loop in sum.py's total() to start at index 1." + $(if ($Web) { "`n`n$webTask" } else { "" }) })
 
-Write-Host "Running one real $(if ($Explore) { 'exploration' } else { 'review' }) with '$Reviewer'..."
+Write-Host "Running one real $(if ($Explore) { 'exploration' } else { 'review' }) with '$Reviewer'$(if ($Effort) { " at $Effort" })..."
 Push-Location $repo
 try {
-    $out = if ($Explore) { & $cli explore start --reviewer $Reviewer --prompt $descFile } else { & $cli review start --reviewer $Reviewer --desc $descFile }
+    $spec = if ($Effort) { "$Reviewer@$Effort" } else { $Reviewer }
+    $out = if ($Explore) { & $cli explore start --reviewer $spec --prompt $descFile } else { & $cli review start --reviewer $spec --desc $descFile }
     $code = $LASTEXITCODE
 } finally { Pop-Location }
 $out | Out-Host

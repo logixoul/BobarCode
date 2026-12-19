@@ -141,6 +141,15 @@ public partial class MainWindow : Window
         ZoomRoot.Width = Math.Max(DetailScroll.Bounds.Width, ZoomContent.MinWidth * z);
     }
 
+    /// <summary>The reviewer picker for `bobar-cli pick` (null: its request is gone or already open). Not modal, so the runs stay browsable.</summary>
+    public void ShowPicker(PickerViewModel? picker)
+    {
+        if (picker is null) return;
+        var w = new PickerWindow { DataContext = picker };
+        w.Show(this);
+        w.Activate();
+    }
+
     /// <summary>Brought to the front when a second launch (e.g. the CLI's `--run`) hands over.</summary>
     public void BringToFront()
     {

@@ -49,13 +49,12 @@ public sealed partial class ReviewEngine
         if (string.IsNullOrWhiteSpace(question)) return Fail("The question (--prompt) is empty.");
         if (!SlugRe.IsMatch(slug)) return Fail($"--slug '{slug}' must be 1 to 40 characters of a-z, 0-9 and '-'.");
         if (rounds is < MinDiscussRounds or > MaxDiscussRounds) return Fail($"--rounds must be from {MinDiscussRounds} to {MaxDiscussRounds} (got {rounds}).");
-        if (CheckDiscussers(models) is { } bad) return Fail(bad);
+        if (CheckDiscussers(models.Select(m => ReviewerEfforts.Split(m).Name).ToList()) is { } bad) return Fail(bad);
         var discussers = new List<Discusser>();
         foreach (var m in models)
         {
-            if (!TryReviewerConfig(config, m, out var rcfg))
-                return Fail($"Unknown model '{m}'. Configured: {string.Join(", ", config.Reviewers.Keys)} (edit {Paths.ConfigFile}).");
-            discussers.Add(new Discusser { Shorthand = m, Config = rcfg });
+            if (ResolveReviewer(config, m, "model", out var unknown) is not var (shorthand, rcfg)) return Fail(unknown!);
+            discussers.Add(new Discusser { Shorthand = shorthand, Config = rcfg });
         }
         string? folder = null;
         if (dir is not null)

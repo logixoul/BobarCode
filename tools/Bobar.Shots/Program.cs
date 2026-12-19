@@ -16,7 +16,7 @@ namespace Bobar.Shots;
 /// check visual changes. The run is copied into a temp data dir first, so the real runs, trash and gui.json are never
 /// touched; config.json and keys.env are read from the real config dir as usual.
 ///
-///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--theme light|dark] [--out dir]
+///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--pick single|multi] [--theme light|dark] [--out dir]
 ///
 /// One PNG per zoom level (default 1), named &lt;run&gt;@&lt;zoom&gt;.png. --expand opens every round, finding and hindsight
 /// row first, and the last round's activity (a discussion's first turn); --all copies every run, not just that one, to fill the sidebar; --range picks the
@@ -30,7 +30,7 @@ public static class Program
         var run = Arg(args, "--run");
         if (run is null)
         {
-            Console.Error.WriteLine("usage: bobar-shots --run <id or prefix> [--zoom 1,1.5] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--theme light|dark] [--out dir]");
+            Console.Error.WriteLine("usage: bobar-shots --run <id or prefix> [--zoom 1,1.5] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--pick single|multi] [--theme light|dark] [--out dir]");
             return 2;
         }
         var zooms = (Arg(args, "--zoom") ?? "1").Split(',').Select(z => double.Parse(z, CultureInfo.InvariantCulture)).ToList();
@@ -116,6 +116,16 @@ public static class Program
                 menu.Hide();
                 Settle();
             }
+            if (Arg(args, "--pick") is { } pickMode)
+            {
+                var pickFile = Path.Combine(outDir, $"{source}-pick-{pickMode}.png");
+                if (!ShotPicker(window, vm, paths, pickMode, pickFile))
+                {
+                    Console.Error.WriteLine("The picker did not render.");
+                    return 1;
+                }
+                Console.WriteLine(pickFile);
+            }
             window.Close();
             vm.Dispose();
         }
@@ -124,6 +134,24 @@ public static class Program
             try { Directory.Delete(data, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         return 0;
+    }
+
+    /// <summary>--pick single|multi: the reviewer picker over the window, as `bobar-cli pick` opens it, saved as &lt;run&gt;-pick-&lt;mode&gt;.png.</summary>
+    private static bool ShotPicker(MainWindow window, MainViewModel vm, BobarPaths paths, string mode, string file)
+    {
+        const string id = "shots";
+        Bobar.Core.IO.RunFiles.WriteJson(paths.PickRequestFile(id), new Bobar.Core.Model.PickRequest { Purpose = "breview", Multi = mode == "multi" },
+            Bobar.Core.Model.BobarJson.Indented.PickRequest, Bobar.Core.Redactor.None);
+        if (vm.OpenPicker(id) is not { } picker) return false;
+        if (picker.Multi) foreach (var r in picker.Rows.Take(2)) r.IsPicked = true;
+        var w = new PickerWindow { DataContext = picker, RequestedThemeVariant = window.RequestedThemeVariant };
+        w.Show(window);
+        Settle();
+        if (w.CaptureRenderedFrame() is not { } frame) return false;
+        frame.Save(file, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        File.Delete(paths.PickRequestFile(id)); // closes without answering
+        w.Close();
+        return true;
     }
 
     /// <summary>Lets bindings, layout and rendering catch up.</summary>

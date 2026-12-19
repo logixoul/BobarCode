@@ -21,6 +21,10 @@ public sealed class EngineOptions
     public TextWriter Progress { get; init; } = TextWriter.Null;
     /// <summary>Called when a run starts awaiting decisions and openGuiOnDecisions is on.</summary>
     public Action<RunPaths>? LaunchGui { get; init; }
+    /// <summary>`pick`: opens the GUI's reviewer picker on picks/&lt;id&gt;.request.json (always, whatever openGuiOnDecisions says).</summary>
+    public Action<string>? OpenPicker { get; init; }
+    /// <summary>How long `pick` waits for the user's answer.</summary>
+    public TimeSpan PickTimeout { get; init; } = TimeSpan.FromMinutes(30);
     /// <summary>Shows a desktop notification (title, text) for the run: when the author first asks the user about findings.</summary>
     public Action<RunPaths, string, string>? Notify { get; init; }
     public TimeSpan WaitPollInterval { get; init; } = TimeSpan.FromSeconds(1);
@@ -61,8 +65,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         catch (ConfigException ex) { return Fail(ex.Message); }
         var keys = KeysEnv.Load(Paths.KeysFile);
 
-        if (!TryReviewerConfig(config, reviewer, out var rcfg))
-            return Fail($"Unknown reviewer '{reviewer}'. Configured: {string.Join(", ", config.Reviewers.Keys)} (edit {Paths.ConfigFile}).");
+        if (ResolveReviewer(config, reviewer, "reviewer", out var bad) is not var (shorthand, rcfg)) return Fail(bad!);
         if (from is null && string.IsNullOrWhiteSpace(description)) return Fail("The description (--desc) is empty.");
 
         string repo, baseRev, seed, tree, diff;
@@ -93,7 +96,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
                 : $"The commits from {from} to HEAD (plus the working tree) make no net change in {repo}.");
         if (from is not null) description = CommitsDescription(commits, dirty, description);
 
-        var started = new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, Name = RunName(name, repo), Project = project };
+        var started = new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = shorthand, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, Name = RunName(name, repo), Project = project };
         return await StartRepoRunAsync(config, keys, started, description!, tree, (r1, red) => RunFiles.WriteText(r1.Diff, diff, red), null, ct);
     }
 
@@ -150,8 +153,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         try { config = ConfigStore.Load(Paths); }
         catch (ConfigException ex) { return Fail(ex.Message); }
         var keys = KeysEnv.Load(Paths.KeysFile);
-        if (!TryReviewerConfig(config, reviewer, out var rcfg))
-            return Fail($"Unknown reviewer '{reviewer}'. Configured: {string.Join(", ", config.Reviewers.Keys)} (edit {Paths.ConfigFile}).");
+        if (ResolveReviewer(config, reviewer, "reviewer", out var bad) is not var (shorthand, rcfg)) return Fail(bad!);
         if (string.IsNullOrWhiteSpace(task)) return Fail("The task (--prompt) is empty.");
 
         string repo, seed, tree;
@@ -168,7 +170,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return NotCreated; }
 
         var records = ExploreLedger.Build(LoadExploreRuns(repo));
-        var started = new RunStarted { T = Now, Repo = repo, Base = seed, Seed = seed, Reviewer = reviewer, ReviewerConfig = rcfg, MaxRounds = 1, Kind = RunKinds.Explore, Name = RepoName(repo), Project = project };
+        var started = new RunStarted { T = Now, Repo = repo, Base = seed, Seed = seed, Reviewer = shorthand, ReviewerConfig = rcfg, MaxRounds = 1, Kind = RunKinds.Explore, Name = RepoName(repo), Project = project };
         return await StartRepoRunAsync(config, keys, started, task, tree,
             (r1, red) => RunFiles.WriteJson(r1.Ledger, ExploreLedger.File(records), BobarJson.Indented.LedgerFile, red),
             (ExploreLedger.Lines(records), records.Select((_, i) => ExploreLedger.PId(i)).ToList()), ct);
@@ -1032,15 +1034,33 @@ public sealed partial class ReviewEngine(EngineOptions options)
         return c;
     }
 
-    private static bool TryReviewerConfig(AppConfig config, string shorthand, out ReviewerConfig rcfg)
+    /// <summary>
+    /// A reviewer spec (`sol`, or `sol@high` for another effort than the configured one) to its shorthand and
+    /// config, with the effort applied. Null and an error message for an unknown shorthand or an effort the
+    /// reviewer doesn't offer (<see cref="ReviewerConfig.EffortLevels"/>).
+    /// </summary>
+    internal (string Shorthand, ReviewerConfig Config)? ResolveReviewer(AppConfig config, string spec, string what, out string? error)
     {
-        if (config.Reviewers.TryGetValue(shorthand, out rcfg!)) return true;
-        if (shorthand == FakeShorthand)
+        error = null;
+        var (name, effort) = ReviewerEfforts.Split(spec);
+        ReviewerConfig rcfg;
+        if (config.Reviewers.TryGetValue(name, out var found)) rcfg = found;
+        else if (name == FakeShorthand) rcfg = new ReviewerConfig { Kind = ReviewerKinds.Fake, Model = "fake" };
+        else
         {
-            rcfg = new ReviewerConfig { Kind = ReviewerKinds.Fake, Model = "fake" };
-            return true;
+            error = $"Unknown {what} '{name}'. Configured: {string.Join(", ", config.Reviewers.Keys)} (edit {Paths.ConfigFile}).";
+            return null;
         }
-        return false;
+        if (effort is null) return (name, rcfg);
+        var levels = rcfg.EffortLevels;
+        if (!levels.Contains(effort))
+        {
+            error = levels.Count == 0
+                ? $"The {what} '{name}' takes no effort: pass it as '{name}'."
+                : $"The {what} '{name}' has no effort '{effort}'. It offers: {string.Join(", ", levels)}.";
+            return null;
+        }
+        return (name, rcfg.WithEffort(effort));
     }
 
     /// <summary>The run's display name: the author's --name on one line, or else the repo's folder name. The run id keeps the folder name.</summary>

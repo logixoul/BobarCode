@@ -172,4 +172,26 @@ public sealed class GuiStateFile
     public GuiTheme Theme { get; set; } = GuiTheme.System;
     public GuiBackdrop Backdrop { get; set; } = GuiBackdrop.Wallpaper;
     public Dictionary<string, int> ReviewerRatings { get; set; } = [];
+    /// <summary>The reviewer picker's last answer per purpose (e.g. "breview"), as specs (`sol@high`): preselected next time.</summary>
+    public Dictionary<string, List<string>> LastPicks { get; set; } = [];
+}
+
+/// <summary>
+/// picks/&lt;id&gt;.request.json (data dir), written by `bobar-cli pick`: the GUI asks the user which reviewer
+/// (or, with <see cref="Multi"/>, which models) and at what effort, and answers in <see cref="PickAnswer"/>.
+/// </summary>
+public sealed class PickRequest
+{
+    public DateTimeOffset T { get; set; }
+    /// <summary>What the pick is for, e.g. "breview" or "bdiscuss": the key of the remembered last pick, and shown in the window.</summary>
+    public string Purpose { get; set; } = "";
+    /// <summary>Several models (a discussion) rather than one reviewer.</summary>
+    public bool Multi { get; set; }
+}
+
+/// <summary>picks/&lt;id&gt;.answer.json, written by the GUI: the specs picked (`sol@high`), or Cancelled.</summary>
+public sealed class PickAnswer
+{
+    public List<string> Picks { get; set; } = [];
+    public bool Cancelled { get; set; }
 }

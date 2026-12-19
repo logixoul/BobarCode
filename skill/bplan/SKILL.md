@@ -1,9 +1,9 @@
 ---
 name: bplan
-description: Write the plan agreed in this conversation to a file (unless it already exists) and have another model review it, iterating on its findings via bobar-cli. Use when the user types /bplan <reviewer> [file].
+description: Write the plan agreed in this conversation to a file (unless it already exists) and have another model review it, iterating on its findings via bobar-cli. Use when the user types /bplan [reviewer] [file].
 ---
 
-`$ARGUMENTS` is `<reviewer> [file]`: the reviewer is a shorthand from BobarCode's config and is required; the file defaults to `plan.md` in the repo root. If `$ARGUMENTS` names no reviewer (it's empty, or a lone argument that looks like a path: contains `/` or `\`, or ends in `.md`), there is no default: stop with an error telling the user to name one, e.g. `/bplan sol` (the reviewers are the keys of `reviewers` in BobarCode's config.json), and write or run nothing.
+`$ARGUMENTS` is `[reviewer] [file]`: the optional reviewer is a shorthand from BobarCode's config, optionally with an effort (`sol` or `sol@high`); the file defaults to `plan.md` in the repo root. If `$ARGUMENTS` names no reviewer (it's empty, or a lone argument that looks like a path: contains `/` or `\`, or ends in `.md`), ask the user for one: run `bobar-cli pick --for bplan` (a long command: it waits while the user picks in BobarCode, which pops up its picker). On `STATUS: picked`, the `PICKED:` line is the reviewer (e.g. `sol@high`): use it as `<reviewer>` below. On `cancelled`, stop and write or run nothing. On `error`, tell the user what it says and stop.
 
 1. If the file exists, it is the plan: review it as it is, don't rewrite it from the conversation. (This is how the user gets another model's review of an already improved plan.)
    Otherwise, write the plan the user and you agreed on in this conversation to it. Include:

@@ -120,6 +120,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SaveGuiState();
     }
 
+    /// <summary>The picks whose window is open, so a repeated `--pick` doesn't open a second one.</summary>
+    private readonly HashSet<string> _openPicks = [];
+
+    /// <summary>The picker for picks/&lt;id&gt;.request.json, or null when the request is gone, unreadable or already shown.</summary>
+    public PickerViewModel? OpenPicker(string id)
+    {
+        if (id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || id.Contains("..") || !_openPicks.Add(id)) return null;
+        PickRequest? request;
+        try { request = RunFiles.ReadJson(_paths.PickRequestFile(id), BobarJson.Compact.PickRequest); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { request = null; }
+        if (request is null)
+        {
+            _openPicks.Remove(id);
+            return null;
+        }
+        return new PickerViewModel(_paths, id, request, _gui.LastPicks.GetValueOrDefault(request.Purpose), picks =>
+        {
+            _gui.LastPicks[request.Purpose] = picks;
+            SaveGuiState();
+        }, () => _openPicks.Remove(id));
+    }
+
     private void SaveGuiState()
     {
         try { RunFiles.WriteJson(_paths.GuiStateFile, _gui, BobarJson.Indented.GuiStateFile, Redactor.None); }
@@ -139,6 +161,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!Enum.IsDefined(gui.Theme)) gui.Theme = GuiTheme.System;
         if (!Enum.IsDefined(gui.Backdrop)) gui.Backdrop = GuiBackdrop.Wallpaper;
         gui.ReviewerRatings = (gui.ReviewerRatings ?? []).Where(p => p.Value is >= 1 and <= 5).ToDictionary();
+        gui.LastPicks = (gui.LastPicks ?? []).Where(p => p.Value is { Count: > 0 }).ToDictionary();
         return gui;
     }
 

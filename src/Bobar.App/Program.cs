@@ -50,6 +50,13 @@ public static class Program
         return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 
+    /// <summary>`--pick &lt;id&gt;` from `bobar-cli pick`: open the reviewer picker on picks/&lt;id&gt;.request.json.</summary>
+    public static string? PickArg(string[] args)
+    {
+        var i = Array.IndexOf(args, "--pick");
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
     private static bool SendToFirstInstance(string[] args)
     {
         if (OperatingSystem.IsWindows()) AllowSetForegroundWindow(-1); // ASFW_ANY: let the first instance take focus

@@ -68,6 +68,7 @@ scripts/make-ico.ps1           regenerates src/Bobar.App/Assets/icon.ico from ic
 | macOS | all of the above under `~/Library/Application Support/BobarCode/` |
 | Pi's isolated agent dir | `%LOCALAPPDATA%\BobarCode\pi-agent\` (`settings.json`, `models.json`) |
 | Pi sessions | `%LOCALAPPDATA%\BobarCode\pi-sessions\` |
+| Reviewer picks | `%LOCALAPPDATA%\BobarCode\picks\<id>.request.json` and `<id>.answer.json` (`pick`, §8c; deleted once read) |
 
 `runId` = `yyyy-MM-dd_HH-mm-ss_<name>`, e.g. `2026-11-25_14-30-05_Fractory`: the name is the repo dir name, or a discussion's `--slug`. A same-second collision gets `-2`, `-3`…. No spaces, since the id is typed into shell commands. Runs from before 2026-11-25 keep their old `yyyyMMdd-HHmmss-<repo>-<4 hex>` ids. Lists sort by the start time parsed from either format (`RunIds`). The GUI labels a run `yyyy-MM-dd HH:mm:ss - <name>`, from `run_started` (its time and `name`), never parsed from the id. A review started with `--name` (free text, e.g. "Sidebar grouping by git remote") records that as `name`; its id still uses the repo dir name.
 
@@ -115,8 +116,8 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
     "terra-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.1-terra", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "luna-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6-luna", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
     "neon-old": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-neon", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "sol": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"] },
-    // also terra (gpt-6.1-terra), glm (zai-org/GLM-5.3), qwen4 (Qwen/Qwen4-Max), ds (deepseek/deepseek-v4.1-flash-fast)
+    "sol": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"], "efforts": ["low", "medium", "high", "xhigh"] },
+    // the *-old ones also have "hidden": true; also terra (gpt-6.1-terra), glm (zai-org/GLM-5.3), qwen4 (Qwen/Qwen4-Max), ds (deepseek/deepseek-v4.1-flash-fast)
     "opus": { "kind": "claude", "model": "opus", "effort": "medium" }
   },
   "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9)
@@ -135,6 +136,8 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
 ```
 - A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol`, `terra`, `glm`, `qwen4`, `ds`, `ergo`, `mimo-pro`, `mimo-flash`, `hy4`, `hy4-flash`, `opus`). Add more by adding keys.
 - `env` lists the `keys.env` entries passed to that reviewer's process, and only those.
+- `efforts` (optional): the effort levels the reviewer offers, lightest first, from the kind's (`pi`: off, minimal, low, medium, high, xhigh, max; `claude`: low to max). Without it, all of the kind's. A run may use another level than the configured `thinking`/`effort` with a **reviewer spec** `<shorthand>@<effort>` (e.g. `sol@high`) wherever a shorthand is taken (`--reviewer`, `--models`); the level must be one the reviewer offers, and `run_started` records the config with it applied. The lists come from the effort probes in INFRA_FINDINGS §4 (levels that make no difference are left out); for a Pi model declared in BobarCode's `models.json`, the model's `thinkingLevelMap` must map exactly these levels, since Pi clamps the others.
+- `hidden: true` (optional): left out of the reviewer picker (§8c, §11), e.g. the `*-old` ones; it can still be named.
 - `serviceTier` (Pi only, optional), e.g. `"flex"`: the provider's service tier, set by a small Pi extension (INFRA_FINDINGS §3). Its prices are keyed `provider/model@tier` (e.g. `openrouter/openai/gpt-6.2-sol@flex`); without such a key the cost is unknown, never the standard price.
 - `reviewerInstructions` is your standing taste for every review, in every repo (empty by default). It goes into the reviewer prompt as its own section, which says the repo's `CLAUDE.md` / `AGENTS.md` wins on conflict. Project-specific rules belong there, not here: the author reads them too. It is also where you say which kinds of findings you want to decide yourself (e.g. "Ask me about anything that changes a public API"): the reviewer marks those `askUser` (§5a), and only those. The GUI's Settings window edits this field; the rest of the file is edited by hand (Settings → "Open config file").
 - A `claude` reviewer on the subscription costs nothing in BobarCode's books. A missing price shows the cost as "unknown", never a guess.
@@ -290,7 +293,7 @@ Every command prints **one result to stdout**. It is Markdown for Claude to read
 
 | Command | Does | Result statuses |
 |---|---|---|
-| `review start --reviewer <shorthand> --desc <file\|->` and/or `--from <rev>` [`--repo <dir>`, default cwd] | creates the run and runs review 1 | `findings`, `done`, `cancelled`, `error` |
+| `review start --reviewer <spec> --desc <file\|->` and/or `--from <rev>` [`--repo <dir>`, default cwd] | creates the run and runs review 1 | `findings`, `done`, `cancelled`, `error` |
 | `review next <run> --response <file\|->` | records the response, applies §5, then runs the next review if there is one | `findings`, `awaiting_decisions`, `done`, `cancelled`, `error`, `invalid_response` (exit 2) |
 | `review stream [<run>] [--round <k>]` [`--repo <dir>`] | read-only, takes no lock: prints round k's findings as a streaming reviewer reports them (one `### R<k>.<n> [severity] title` block each), then a line starting `END` once the round's review is in or the run ended. A `RESTART` line means the reviewer started the round over. Without a run, it waits up to 2 min for the first run of `--repo` (default cwd) that starts after it was called, prints `RUN <runId> round=1` (so the author has the id for `review verdicts` before `start` returns), and streams round 1; so it is armed before `start`. Without `--round`, the run's latest round. A round that won't happen because the run is awaiting decisions also ends it. The skill streams it with a tool that delivers output lines as they arrive (Claude Code's Monitor) when the author's agent has one | n/a (exit 0, or 1 when there is no run) |
 | `review verdicts <run> [--fix <ids>] [--reject <ids>] [--ask <ids>]` | lock-free: before applying fixes, the author declares which of the current round's findings (in `review.json`, or streamed so far) it will fix, which it rejects and which it asks the user about, appended to `round-k/verdicts.jsonl`. A later call overrides an earlier one per id; lines from before a streaming `RESTART` don't count. `--fix` on a finding flagged `askUser` is refused. Display only (the GUI shows them until `response.json` exists; a new ask notifies the user and shows them the question at once); never affects §5 | `verdicts_saved`, `invalid_verdicts` (exit 2), `error` |
@@ -316,7 +319,7 @@ A one-shot exploration of the whole repo, used by the `bexplore-cleanup` skill (
 
 | Command | Does | Result statuses |
 |---|---|---|
-| `explore start --reviewer <shorthand> --prompt <file\|->` [`--repo <dir>`] | creates the run (`kind: "explore"`, maxRounds 1): snapshots the working state (for a streaming reviewer), writes the task to `desc.md`, and makes one reviewer call | `findings`, `done` (no findings), `cancelled`, `error` |
+| `explore start --reviewer <spec> --prompt <file\|->` [`--repo <dir>`] | creates the run (`kind: "explore"`, maxRounds 1): snapshots the working state (for a streaming reviewer), writes the task to `desc.md`, and makes one reviewer call | `findings`, `done` (no findings), `cancelled`, `error` |
 | `explore finish <run> --response <file\|->` | the author's answer: `{"responses": [{"id", "action": "fix"\|"reject", "reasoning"}]}`, where `fix` means accepted (the author implements every accepted finding), every finding is answered, and a reject needs a reasoning. Ends the run `explored` | `done`, `invalid_response` (exit 2), `error` |
 
 - Finding ids are `E.<n>`. `review next` refuses an explore run, and `explore finish` refuses a review run or an explore run that isn't waiting for the author (answered, cancelled). `review show`, `stream`, `verdicts` (display only: "accept"), `cancel` and `hindsight` work on both; their messages point an explore run at `explore finish`.
@@ -338,7 +341,7 @@ Several models (the **participants**) discuss an open question as peers, over a 
 | `discuss report <run> --input <file\|->` | the author's Markdown report; ends the run as `reported` | `reported`, `error` |
 | `review show`, `cancel`, `hindsight`, `runs` | as for reviews | as now |
 
-- `--models`: at least two configured shorthands. They become dir names, so only `[A-Za-z0-9_-]+`, distinct ignoring case, and no Windows reserved names. `--slug`: `[a-z0-9-]{1,40}`. `--rounds`: 2–10, default 4. `--dir` must exist; it needn't be a git repo.
+- `--models`: at least two configured shorthands, each optionally `@<effort>` (§4). They become dir names, so only `[A-Za-z0-9_-]+`, distinct ignoring case, and no Windows reserved names. `--slug`: `[a-z0-9-]{1,40}`. `--rounds`: 2–10, default 4. `--dir` must exist; it needn't be a git repo.
 - **Images:** `--image` (repeatable) attaches images, e.g. screenshots, to the question. Each must be PNG, JPEG, GIF or WebP, judged by its first bytes (both Claude Code's `Read` and Pi's `read` take these natively, INFRA_FINDINGS §2–3); anything else fails the start before a run exists. They are copied unchanged to `<run>/attachments/<n>-<name>.<ext>` (binary, so not through the redactor) and listed in `run_started.images`. Round 1 and every fresh-session prompt list their absolute paths under the question and ask the participant to look at each with its read tool, or to say so if it can't see images. The GUI shows them as thumbnails under the question; a click opens one in the OS viewer.
 - **Rounds:** round 1: each participant answers on its own, in a fresh session. Round k ≥ 2 resumes its own session and gets everyone else's latest solution (a dropped-out participant's marked as its last). From round 3 on, it also gets every message sent in round k−1, labeled from → to, with one to an unknown, dropped-out or self recipient shown as undelivered. The task: consider the others' views, adopt what's useful (only when actually persuaded: don't merge just to agree), and write the full revised solution. Messages may be sent in rounds 2 to R−1; any sent in round 1 or the final round are ignored. All live participants run in parallel; the next round starts when all have replied or dropped out.
 - **Output:** `{"solution": "<markdown>", "messages": {"<participant>": "<markdown>"}}`, as Claude's structured output or Pi's final JSON. It gets the usual retry, fresh session after a failed resume, and one repair turn. A participant that still fails **drops out** (`discusser_dropped`), and the others carry on.
@@ -347,6 +350,14 @@ Several models (the **participants**) discuss an open question as peers, over a 
 - **Run dir:** `prompt.md` (the question); `attachments/` (the images); `round-k/<shorthand>/{prompt.md, reviewer.jsonl, output.json, solution.md}`; `questions.json`, `answers.json` (written by the GUI, atomically), `report.json` (`{"markdown"}`), `hindsight.json`.
 - **Questions:** `{"questions": [{"id", "title", "context", "options": [{"label", "description"}]}], "decided": "<markdown>"}`, with 2–4 options each and unique ids. **Answers:** `{"answers": [{"id", "option": <0-based index>, "comment"}], "comment"}`. Every question gets an option or a non-empty comment.
 - **Hindsight:** `{"score": 1-10, "reason", "notes"}`, with no anchors; accepted only after `reported`. Discussions don't count in the Reviewers stats.
+
+## 8c. Picking the reviewer
+
+| Command | Does | Result statuses |
+|---|---|---|
+| `pick [--for <purpose>] [--multi]` | asks the user in the GUI which reviewer (with `--multi`, which models, at least two) and at what effort, and prints `PICKED: <spec>[,<spec>…]` for the author to pass to `--reviewer` / `--models`. `--for` (`[a-z0-9-]{1,40}`, default `review`) names what it's for, e.g. `breview`: the GUI preselects the last pick made for it | `picked`, `cancelled` (the user cancelled; exit 1), `error` |
+
+It writes `picks/<id>.request.json` (purpose, multi) in the data dir and starts `bobar --pick <id>` (handed over the pipe to a running GUI, §11), always, whatever `openGuiOnDecisions` says. Then it polls for `picks/<id>.answer.json` (`{"picks": ["sol@high"]}` or `{"cancelled": true}`) for up to 30 minutes, checks the specs resolve (§4), and deletes both files on its way out, including when interrupted or timed out. Like `decisions.json`, files are the only channel; no run exists until `start`. The skills call it when the user names no reviewer (§12).
 
 ## 9. Reviewer adapters
 
@@ -456,7 +467,9 @@ You decided: fix 1. Ending review session.
 
 ## 11. GUI (`bobar.exe`)
 
-**Single instance:** a named mutex. A second launch passes its arguments (e.g. `--run <id>`) over a named pipe to the first instance, which comes to the front, and then exits.
+**Single instance:** a named mutex. A second launch passes its arguments (e.g. `--run <id>`, `--pick <id>`) over a named pipe to the first instance, which comes to the front, and then exits.
+
+**Reviewer picker** (`--pick <id>`, from `bobar-cli pick`, §8c): a small window, owned by the main one but not modal, listing the config's reviewers that aren't `hidden`: a radio button (checkboxes with `multi`), the shorthand, the model, the price per 1M input / output tokens, and an effort dropdown with the reviewer's levels (plain text for a single level), preset to the configured effort. The last pick for the same purpose (kept in `gui.json`) is preselected, else the first reviewer (nothing with `multi`). Choosing an effort ticks its row. OK (Enter; needs one reviewer, or two models with `multi`) writes the answer and remembers it; Cancel, Esc or closing the window answers cancelled. It closes by itself once the request file is gone (the CLI stopped waiting).
 
 **Window:**
 - **Menu:** a hamburger button flush with the window's top-left corner (on macOS, right of the traffic lights), full title-row height, so when maximized the screen's top-left pixel opens it. Its entries: **Settings**, **Model stats** and **Quit** (closes the window).
@@ -496,11 +509,13 @@ You decided: fix 1. Ending review session.
 
 ## 12. The skill (`skill/breview/SKILL.md`)
 
-A fourth skill, `skill/bdiscuss/SKILL.md` (`/bdiscuss <models> [--rounds=<n>] [prompt…]`), runs a discussion (§8b). The prompt is passed verbatim (with a separate "context from the conversation" section only when it relies on the conversation), or summarized from the conversation when absent. `--dir` is the session's folder whenever it has one. Images the user attached are passed with `--image` when the author knows their paths (a pasted image has none: it asks for one, or describes the image). The skill reads every final solution, settles what it safely can, asks the rest with `discuss ask`, writes the report (final solutions, recommendations, rejected ideas), and sends the hindsight.
+Every skill takes its model(s) as an optional argument, each an optional effort included (`sol`, `sol@high`; `/breview sol high` also works). Without one, the skill runs `bobar-cli pick --for <skill>` (`--multi` for bdiscuss, whose first token counts as the models only when it is a comma-separated list) and uses the `PICKED` spec; a cancelled pick stops the skill.
 
-A third skill, `skill/bexplore-cleanup/SKILL.md` (`/bexplore-cleanup <explorer>`, required), is meant to run unattended overnight: it stops on a dirty working tree, runs `explore start` with a cleanup task, accepts or rejects each finding (one-sentence rejects, since later explorations see them; rejecting all is a valid outcome), sends `explore finish`, implements every accepted finding one at a time (full tests and typecheck, then one commit per finding on the current branch, never pushed; a finding that turns out wrong is undone and skipped), then sends the exploration's hindsight. No review loop. Design notes: plan.md (while it exists) and DECISIONS_MADE.md.
+A fourth skill, `skill/bdiscuss/SKILL.md` (`/bdiscuss [models] [--rounds=<n>] [prompt…]`), runs a discussion (§8b). The prompt is passed verbatim (with a separate "context from the conversation" section only when it relies on the conversation), or summarized from the conversation when absent. `--dir` is the session's folder whenever it has one. Images the user attached are passed with `--image` when the author knows their paths (a pasted image has none: it asks for one, or describes the image). The skill reads every final solution, settles what it safely can, asks the rest with `discuss ask`, writes the report (final solutions, recommendations, rejected ideas), and sends the hindsight.
 
-A second skill, `skill/bplan/SKILL.md` (`/bplan <reviewer> [file]`), writes the plan agreed in the conversation to an uncommitted file (default `plan.md`, kept as it is if it exists) and runs this skill's loop on it with a `--desc` saying to review it as a plan. It defers the loop to this skill instead of repeating it. Design notes: DECISIONS_MADE.md.
+A third skill, `skill/bexplore-cleanup/SKILL.md` (`/bexplore-cleanup [explorer]`, picked at the start while the user is there when not given), is meant to run unattended overnight: it stops on a dirty working tree, runs `explore start` with a cleanup task, accepts or rejects each finding (one-sentence rejects, since later explorations see them; rejecting all is a valid outcome), sends `explore finish`, implements every accepted finding one at a time (full tests and typecheck, then one commit per finding on the current branch, never pushed; a finding that turns out wrong is undone and skipped), then sends the exploration's hindsight. No review loop. Design notes: plan.md (while it exists) and DECISIONS_MADE.md.
+
+A second skill, `skill/bplan/SKILL.md` (`/bplan [reviewer] [file]`), writes the plan agreed in the conversation to an uncommitted file (default `plan.md`, kept as it is if it exists) and runs this skill's loop on it with a `--desc` saying to review it as a plan. It defers the loop to this skill instead of repeating it. Design notes: DECISIONS_MADE.md.
 
 The skill itself is `skill/breview/SKILL.md` (not repeated here). It is written for any coding agent with a shell tool, bash or PowerShell (Claude Code, Command Code): text goes to `bobar-cli` as a file path (a quoted heredoc on stdin is fine in bash; the CLI's output shows that form), long commands run in the background with a completion notice or are waited on with the agent's background-output tool, and streaming (`review stream`) is used only when the agent has a tool that delivers lines as they arrive. The other skills follow the same conventions.
 

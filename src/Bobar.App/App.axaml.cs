@@ -21,10 +21,13 @@ public partial class App : Application
             var window = new MainWindow { DataContext = vm };
             desktop.MainWindow = window;
             if (Program.RunArg(desktop.Args ?? []) is { } run) vm.SelectRun(run);
+            // The picker's owner must be on screen first.
+            if (Program.PickArg(desktop.Args ?? []) is { } pick) window.Opened += (_, _) => window.ShowPicker(vm.OpenPicker(pick));
             Program.ArgsReceived += args =>
             {
                 if (Program.RunArg(args) is { } id) vm.SelectRun(id);
                 window.BringToFront();
+                if (Program.PickArg(args) is { } p) window.ShowPicker(vm.OpenPicker(p));
             };
         }
         base.OnFrameworkInitializationCompleted();

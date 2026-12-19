@@ -58,6 +58,11 @@ public static class ConfigStore
                 throw new ConfigException($"{file}: reviewer '{name}' needs a model");
             if (r.Kind == ReviewerKinds.Pi && string.IsNullOrWhiteSpace(r.Provider))
                 throw new ConfigException($"{file}: pi reviewer '{name}' needs a provider");
+            if (name.Contains('@'))
+                throw new ConfigException($"{file}: reviewer '{name}': '@' is reserved for the effort (e.g. {name.Replace("@", "")}@high)");
+            var kindLevels = ReviewerEfforts.KindLevels(r.Kind);
+            if (r.Efforts?.FirstOrDefault(e => !kindLevels.Contains(e)) is { } bad)
+                throw new ConfigException($"{file}: reviewer '{name}' lists effort '{bad}', which a {r.Kind} reviewer doesn't have ({string.Join(" | ", kindLevels)})");
         }
     }
 }

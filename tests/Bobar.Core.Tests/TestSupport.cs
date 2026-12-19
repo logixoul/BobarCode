@@ -88,8 +88,23 @@ public sealed class TestEnv : IDisposable
         Engine = MakeEngine();
     }
 
+    /// <summary>What `pick` opening the GUI does: the test plays the GUI (e.g. writes the answer file). Null: nothing.</summary>
+    public Action<string>? OnPick { get; set; }
+    /// <summary>`pick`'s timeout for engines made after it's set.</summary>
+    public TimeSpan PickTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Rewrites config.json after <paramref name="change"/>.</summary>
+    public void EditConfig(Action<AppConfig> change)
+    {
+        var cfg = ConfigStore.Load(Paths);
+        change(cfg);
+        File.WriteAllText(Paths.ConfigFile, JsonSerializer.Serialize(cfg, BobarJson.Indented.AppConfig));
+    }
+
     public ReviewEngine MakeEngine() => new(new EngineOptions
     {
+        OpenPicker = id => OnPick?.Invoke(id),
+        PickTimeout = PickTimeout,
         Paths = Paths,
         ReviewerFactory = c => Fakes.TryGetValue(c.Shorthand, out var f) ? f : Fake,
         Delay = (t, ct) => { Delays.Add(t); return Task.CompletedTask; },

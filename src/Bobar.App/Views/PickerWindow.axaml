@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Bobar.App.ViewModels"
+        x:Class="Bobar.App.Views.PickerWindow"
+        x:DataType="vm:PickerViewModel"
+        Icon="/Assets/icon.ico" Title="{Binding Title}" Width="640" SizeToContent="Height" MaxHeight="900" MinWidth="520"
+        WindowStartupLocation="CenterOwner" CanResize="False">
+  <Window.Styles>
+    <Style Selector="TextBlock.th">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedFg}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.cols > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
+  <DockPanel Margin="14">
+    <TextBlock DockPanel.Dock="Top" Classes="muted" TextWrapping="Wrap" Margin="0,0,0,10" Text="{Binding Hint}" />
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="OK" Classes="accent" IsDefault="True" IsEnabled="{Binding CanOk}" Click="OnOk" MinWidth="80" HorizontalContentAlignment="Center" />
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" MinWidth="80" HorizontalContentAlignment="Center" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" Foreground="IndianRed" TextWrapping="Wrap" Text="{Binding Error}"
+               IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Border BorderBrush="{DynamicResource TableBorder}" BorderThickness="1" CornerRadius="6" ClipToBounds="True"
+            IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNullOrEmpty}}">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{DynamicResource TableHeaderBg}" Padding="12,0" Height="30">
+          <Grid Classes="cols" ColumnDefinitions="34,110,*,100,120">
+            <TextBlock Classes="th" Grid.Column="1" Text="Reviewer" />
+            <TextBlock Classes="th" Grid.Column="2" Text="Model" />
+            <TextBlock Classes="th" Grid.Column="3" Text="$/M in / out" ToolTip.Tip="USD per million input / output tokens, from config.json's price table" />
+            <TextBlock Classes="th" Grid.Column="4" Text="Effort" />
+          </Grid>
+        </Border>
+        <ScrollViewer MaxHeight="700">
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PickRowViewModel">
+                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource RowBorder}" Padding="12,0" MinHeight="38">
+                  <Grid Classes="cols" ColumnDefinitions="34,110,*,100,120">
+                    <RadioButton IsChecked="{Binding IsPicked}" VerticalAlignment="Center" MinWidth="0"
+                                 IsVisible="{Binding !$parent[ItemsControl].((vm:PickerViewModel)DataContext).Multi}" />
+                    <CheckBox IsChecked="{Binding IsPicked}" VerticalAlignment="Center" MinWidth="0"
+                              IsVisible="{Binding $parent[ItemsControl].((vm:PickerViewModel)DataContext).Multi}" />
+                    <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Name}" />
+                    <TextBlock Grid.Column="2" Classes="dim" Text="{Binding Model}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Model}" Margin="0,0,8,0" />
+                    <TextBlock Grid.Column="3" Classes="dim" Text="{Binding Price}" />
+                    <ComboBox Grid.Column="4" ItemsSource="{Binding Efforts}" SelectedItem="{Binding Effort}" IsVisible="{Binding HasChoice}"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Classes="dim" Text="{Binding Effort}" IsVisible="{Binding HasSingle}" Margin="12,0,0,0"
+                               ToolTip.Tip="The only effort this reviewer offers" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </DockPanel>
+</Window>

@@ -25,6 +25,8 @@ namespace Bobar.Core.Model;
 [JsonSerializable(typeof(ReportFile))]
 [JsonSerializable(typeof(DiscussHindsightFile))]
 [JsonSerializable(typeof(GuiStateFile))]
+[JsonSerializable(typeof(PickRequest))]
+[JsonSerializable(typeof(PickAnswer))]
 [JsonSerializable(typeof(List<string>))]
 public partial class BobarJsonContext : JsonSerializerContext;
 

@@ -37,6 +37,8 @@ public sealed record CommandResult(string Status, string? RunId, int? Round, str
         public const string Reported = "reported";
         /// <summary>`discuss ask` input failed validation (exit 2).</summary>
         public const string InvalidQuestions = "invalid_questions";
+        /// <summary>`pick`: the user picked in BobarCode; the body's PICKED line holds the spec(s).</summary>
+        public const string Picked = "picked";
     }
 
     public string Header

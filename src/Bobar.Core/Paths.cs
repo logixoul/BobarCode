@@ -39,6 +39,10 @@ public sealed class BobarPaths
     public string GuiStateFile => Path.Combine(DataDir, "gui.json");
     /// <summary>Runs deleted from the GUI: kept here (so Undo can move them back) and purged after a week.</summary>
     public string TrashDir => Path.Combine(DataDir, "trash");
+    /// <summary>`bobar-cli pick`'s requests to the GUI and its answers (<see cref="Model.PickRequest"/>), deleted once read.</summary>
+    public string PicksDir => Path.Combine(DataDir, "picks");
+    public string PickRequestFile(string id) => Path.Combine(PicksDir, id + ".request.json");
+    public string PickAnswerFile(string id) => Path.Combine(PicksDir, id + ".answer.json");
     public string PiAgentDir => Path.Combine(DataDir, "pi-agent");
     public string PiSessionsDir => Path.Combine(DataDir, "pi-sessions");
 
