@@ -312,6 +312,26 @@ public static class PromptBuilder
               """);
     }
 
+    /// <summary>Appended to an incremental reviewer's prompt (<see cref="Reviewers.IncrementalReviewer"/>), after its output section.</summary>
+    public static string IncrementalOutput(bool explore = false) => $$"""
+
+        ## One finding at a time
+
+        Return exactly one finding per reply, in a `findings` array of one. {{(explore ? "The author starts reading it" : "The author starts fixing it")}} the moment you return it, while you keep {{(explore ? "exploring" : "reviewing")}}. So as soon as you have checked your first finding against the code, stop and return it: don't survey everything first, and don't look for a more important one first. You'll then be asked for the next one. A returned finding can't be taken back, so check it first.
+
+        Return {"findings": []} only when you have nothing left to report: that ends your {{(explore ? "exploration" : "review")}}.
+        """;
+
+    /// <summary>How <see cref="IncrementalNext"/> starts (FakeReviewer answers it with no findings by default).</summary>
+    public const string IncrementalNextStart = "Recorded:";
+
+    /// <summary>Resumes an incremental reviewer after a finding: <paramref name="recorded"/> is "R1.1 (title)" per finding it returned.</summary>
+    public static string IncrementalNext(IEnumerable<string> recorded) => $$"""
+        {{IncrementalNextStart}} {{string.Join(", ", recorded)}}.
+
+        Continue where you left off. As before, return the next finding as soon as you have checked it: exactly one, in the same format, and not one already recorded. Only report problems as serious as the ones you'd report anyway: if nothing else is worth reporting, return {"findings": []}, which ends your work.
+        """;
+
     /// <summary>For a streaming reviewer that didn't end with DONE.</summary>
     public static string RepairStreaming(string errorText) => $$"""
         Your previous output was not valid:

@@ -680,7 +680,8 @@ public sealed partial class ReviewEngine(EngineOptions options)
         }
 
         var reviewer = o.ReviewerFactory(ReviewerContextFor(started.Reviewer, started.ReviewerConfig, ctx.Config, ctx.Keys));
-        // A streaming reviewer reviews a copy of the round's tree, so the author can fix the real
+        if (started.ReviewerConfig.Incremental) reviewer = new IncrementalReviewer(reviewer);
+        // A streaming (or incremental) reviewer reviews a copy of the round's tree, so the author can fix the real
         // working tree while it still works. The copy is removed when the reviewer is done.
         var streams = reviewer.StreamsFindings;
         try
@@ -712,19 +713,22 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var rejectedLast = k >= 2
             ? earlier[^1].Response?.Responses.Where(x => x.Action == AuthorAction.Reject).Select(x => x.Id).ToList() ?? []
             : [];
-        var style = streams ? PromptBuilder.OutputStyle.Tool
+        // An incremental reviewer returns plain findings JSON per batch (IncrementalReviewer does the streaming).
+        var incremental = reviewer is IncrementalReviewer;
+        var style = streams && !incremental ? PromptBuilder.OutputStyle.Tool
             : started.ReviewerConfig.Kind == ReviewerKinds.Claude ? PromptBuilder.OutputStyle.Structured
             : PromptBuilder.OutputStyle.Json;
         var explore = ctx.Exploration;
-        string FreshPrompt() => explore is { } ex
+        var batches = incremental ? PromptBuilder.IncrementalOutput(explore is not null) : "";
+        string FreshPrompt() => (explore is { } ex
             ? PromptBuilder.Explore(reviewDir, RunFiles.ReadShared(run.Desc) ?? "", ex.Lines, style, ctx.Config.ReviewerInstructions)
             : PromptBuilder.Build(new PromptBuilder.Inputs(k, reviewDir, RunFiles.ReadShared(run.Desc) ?? "", rp.Diff, deltaPath, historyPath, rejectedLast,
-                style, started.Commits.Count > 0, ctx.Config.ReviewerInstructions));
+                style, started.Commits.Count > 0, ctx.Config.ReviewerInstructions))) + batches;
         var idPrefix = explore is null ? $"R{k}" : "E";
         // Round k ≥ 2 continues the reviewer's previous session, so it doesn't explore the repo again.
         var resumeId = k >= 2 ? ctx.State.Rounds.FirstOrDefault(r => r.Number == k - 1)?.Review?.SessionId : null;
         var prompt = resumeId is null ? FreshPrompt() : PromptBuilder.Resume(k, rp.Diff, deltaPath!, historyPath!, earlier[^1], rejectedLast, style, ctx.Config.ReviewerInstructions,
-            UserQuestions.Load(run, ctx.State, earlier).Answers);
+            UserQuestions.Load(run, ctx.State, earlier).Answers) + batches;
         RunFiles.WriteText(rp.Prompt, prompt, ctx.Redactor);
 
         // An exploration's previousId names one of the past rejections listed in its prompt.

@@ -35,6 +35,10 @@
   Run the reviewer at this effort instead of its configured one (`--reviewer <name>@<effort>`; it must be one of the
   reviewer's `efforts`). The "reasoning: x -> y" line shows what Pi actually sent.
 
+.PARAMETER Incremental
+  Run the reviewer incrementally (`incremental: true`): it returns findings in batches and is resumed for the next
+  batch until it returns none. Compare the per-finding arrival times against a run without it, on the same -RepoDir.
+
 .PARAMETER ClaudeCommand
   Path to the claude executable for the opus reviewer, when `claude` isn't on PATH.
 
@@ -46,6 +50,7 @@
   .\scripts\smoke.ps1 -Discuss -Image  # ds-old and opus (as haiku) read an attached image
   .\scripts\smoke.ps1 -Explore
   .\scripts\smoke.ps1 -RepoDir D:\BobarCode -Desc "Streaming findings prototype"
+  .\scripts\smoke.ps1 -Reviewer glm -RepoDir D:\BobarCode -Incremental
   .\scripts\smoke.ps1 -Reviewer opus  # Claude, as haiku
   .\scripts\smoke.ps1 -Reviewer opus -RealOpus
 #>
@@ -58,6 +63,7 @@ param(
     [switch]$Explore,
     [string]$ServiceTier,
     [switch]$Web,
+    [switch]$Incremental,
     [switch]$Discuss,
     [switch]$Image,
     [string]$ClaudeCommand,
@@ -123,6 +129,14 @@ if ($ServiceTier) {
     Write-Host "'$Reviewer' runs on the '$ServiceTier' service tier (no price for it in the table, so our cost is unknown)."
 }
 
+if ($Incremental) {
+    $cfgFile = Join-Path $cfgDir "config.json"
+    $cfg = Get-Content -Raw $cfgFile | ConvertFrom-Json
+    $cfg.reviewers.$Reviewer | Add-Member -Force incremental $true
+    $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $cfgFile
+    Write-Host "'$Reviewer' runs incrementally (findings in batches, resumed for each next batch)."
+}
+
 $descFile = Join-Path $tmp "desc.md"
 if ($Discuss) {
     $models = if ($Reviewer -eq "opus") { "ds-old,opus" } else { "$Reviewer,opus" }
@@ -186,7 +200,7 @@ if ($runId) {
             ForEach-Object { $vendor += [double]$_.message.usage.cost.total }
         Write-Host ("Pi's vendor cost: {0:N5}" -f $vendor)
     }
-    # Streaming reviewers: when each finding arrived, against the start and end of the review.
+    # Streaming and incremental reviewers: when each finding arrived, against the start and end of the review.
     $req = $events | Where-Object { $_.type -eq "review_requested" } | Select-Object -First 1
     $found = Join-Path $dataDir "runs/$runId/round-1/findings.jsonl"
     if ($req -and $rr -and (Test-Path $found)) {
