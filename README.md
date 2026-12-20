@@ -52,6 +52,8 @@ To have several models discuss an open question (product design, or anything: sp
 
 Every reviewer and discussion participant has **web tools**: Claude its built-in WebSearch/WebFetch; Pi reviewers `web_fetch`, plus `web_search` via the Brave Search API when keys.env has `BRAVE_API_KEY` (each search is priced at `webSearch.pricePerCall` in config.json, $0.005 by default).
 
+**Incremental reviewing (experimental):** `"incremental": true` on a reviewer in config.json makes it return one finding per reply, resumed for the next, so the author can start fixing before the review is done. It's off by default because it only helps some models (glm's first finding came 3 minutes sooner, ds's no sooner) and always makes the round longer and pricier. Measurements and details: INFRA_FINDINGS.md §7. Try one with `scripts\smoke.ps1 -Reviewer <name> -RepoDir <repo> -Incremental`.
+
 After every run (except a cancelled one), Claude sends its **hindsight**: a 1–10 usefulness rating for the whole run, the findings it now thinks it shouldn't have fixed or rejected, and notes on what BobarCode should change. The app shows it under the run's Summary, puts the rating next to the run in the list, and the **Stats** button compares reviewers (average usefulness, cost and time per run) and collects all the notes.
 
 By hand:

@@ -119,6 +119,11 @@ public sealed class ReviewerConfig
     /// <summary>Left out of BobarCode's reviewer picker (it can still be named, e.g. `--reviewer ds-old`).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Hidden { get; set; }
+    /// <summary>Incremental reviewing (§5): the reviewer returns findings in batches as soon as it has one, and is
+    /// resumed for the next batch until it returns none. The author gets each batch while it keeps reviewing (like
+    /// streaming), for reviewers that won't call `report_finding` until they're nearly done. Any kind.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Incremental { get; set; }
     /// <summary>The effort levels the picker offers, lightest first; a `name@effort` spec must use one of them.
     /// Null: every level of the kind (<see cref="ReviewerEfforts.KindLevels"/>). For Pi models declared in
     /// BobarCode's models.json, keep it in step with the model's thinkingLevelMap (Pi clamps unmapped levels).</summary>

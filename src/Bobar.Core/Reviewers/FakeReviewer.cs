@@ -27,7 +27,8 @@ public sealed record FakeStep
 /// Scripted reviewer for tests and for trying the skill end to end (`--reviewer fake`).
 /// Steps are keyed by round; each call (run, repair) in that round consumes the next step.
 /// A round without steps uses the default behaviour: round 1 raises two sample findings, later
-/// rounds maintain every finding the author rejected in the previous round and raise nothing new.
+/// rounds maintain every finding the author rejected in the previous round and raise nothing new,
+/// and an incremental reviewer's request for its next finding gets none.
 /// </summary>
 public sealed class FakeReviewer : IReviewer
 {
@@ -130,6 +131,9 @@ public sealed class FakeReviewer : IReviewer
         // A discussion turn (its schema asks for a solution): a placeholder solution, no messages.
         if (call.JsonSchema.Contains("\"solution\"", StringComparison.Ordinal))
             return JsonSerializer.Serialize(new { solution = $"The fake participant's solution in round {call.Round}." });
+        // An incremental reviewer asked for its next finding (IncrementalReviewer): it has none, so the round ends.
+        if (call.Prompt.StartsWith(Loop.PromptBuilder.IncrementalNextStart, StringComparison.Ordinal))
+            return JsonSerializer.Serialize(new { findings = Array.Empty<object>() });
         if (call.Round == 1)
         {
             var file = FirstChangedFile(call.DiffText) ?? "README.md";

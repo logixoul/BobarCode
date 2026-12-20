@@ -276,3 +276,19 @@ Now reached through OpenRouter (above). Directly: Pi's built-in `google` provide
 - **Notifications:** `osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' <title> <text>` shows a banner, with the text passed as arguments (no quoting into the script). A click can't open a specific run. **doc** (not yet tried on the Mac.)
 - **Pi:** `pi` on PATH is an npm symlink to the JS entry (with a `node` shebang); with fnm/nvm, `node` sits next to it. **doc**
 
+## 7. Incremental reviewing (experimental)
+`incremental: true` on a reviewer (spec §5) asks for one finding per reply and resumes the session for the next, instead of `report_finding`. It's for reviewers that hold every finding until they're nearly done: of the current reviewers, only the OpenAI ones (sol, terra) report findings early. **It is experimental: keep it off by default and turn it on per reviewer only after measuring that reviewer.** The reason: whether it helps depends on the model, and it always makes the round longer and pricier.
+
+Measured 2026-12-20 with `scripts/smoke.ps1 -RepoDir <worktree> [-Incremental]`, one run each on the same diff (the prototype itself, uncommitted), both reviewers on Command Code at `high`. **verified**, but one sample per row, so the timings are rough:
+
+| Reviewer, mode | First finding | Findings arrived at | Round | Cost |
+|---|---|---|---|---|
+| glm, normal (`report_finding`) | 426 s | 426–439 s (4) | 443 s | $0.77 |
+| glm, batches ("return as soon as you have one", an earlier prompt) | 499 s | 499 s (4), 652 s (2) | 665 s | $0.87 |
+| glm, one per reply | **228 s** | 228, 439, 638, 796 s (4) | 803 s | $0.98 |
+| ds, normal | 178 s | all 4 at 178 s | 179 s | $0.11 |
+| ds, one per reply | 176 s | 176–257 s (6) | 260 s | $0.20 |
+
+- **glm** gives its first finding about 3 minutes sooner, then spends about 200 s per finding: it seems to explore again on each turn rather than report what it already checked. The round got 80% longer and 27% pricier.
+- **ds** reviews everything before its first reply anyway, so nothing comes sooner; the rest just trickle in. The round got 45% longer and 78% pricier (each turn re-reads the cached context).
+- Asking for "at least one, plus any you've checked" (batches) didn't work for glm: it surveyed first and returned 4 at once. Asking for exactly one did.
