@@ -290,5 +290,16 @@ Measured 2026-12-20 with `scripts/smoke.ps1 -RepoDir <worktree> [-Incremental]`,
 | ds, one per reply | 176 s | 176–257 s (6) | 260 s | $0.20 |
 
 - **glm** gives its first finding about 3 minutes sooner, then spends about 200 s per finding: it seems to explore again on each turn rather than report what it already checked. The round got 80% longer and 27% pricier.
-- **ds** reviews everything before its first reply anyway, so nothing comes sooner; the rest just trickle in. The round got 45% longer and 78% pricier (each turn re-reads the cached context).
+- **ds** reviews everything before its first reply anyway, so nothing comes sooner; the rest just trickle in. The round got 45% longer and 78% pricier (each turn re-reads the cached context). Its reasoning trace (Pi logs it as `thinking` parts) showed why: it spotted its eventual first finding at 95 s, judged it too minor to lead with, and hunted for "the real" (it guessed "planted") bug until 272 s, by when it had done the whole review. The diff had no real bugs, only minor issues.
 - Asking for "at least one, plus any you've checked" (batches) didn't work for glm: it surveyed first and returned 4 at once. Asking for exactly one did.
+
+**Second test, 2026-12-20: real bugs and a lower bar.** The prompt now says to return the first finding "even if it's minor", that order doesn't matter and that nothing is lost (it used to say "a returned finding can't be taken back", which raised the bar). The diff was the prototype plus 3 planted bugs (an inverted comparison, minutes divided by 60 instead of multiplied, a stop-rule reorder that ignores `maxRounds`). ds at `high`, one run each, logs kept:
+
+| ds, mode | Planted bugs arrived at | Other findings | Round | Cost |
+|---|---|---|---|---|
+| normal | all 3 at 137 s | none | 142 s | $0.09 |
+| one per reply, new prompt | **7, 10, 56 s** | 3, at 151–220 s | 237 s | $0.16 |
+
+- Both runs caught all 3. In the normal run ds had named all 3 in its reasoning by 1.2 s, then reviewed for two more minutes before reporting anything. In one-per-reply it returned the first at 3.6 s ("report the most clearly verified first").
+- So with real bugs, ds's bugs reach the author minutes sooner; the stall in the first test came from a diff with nothing serious to lead with. Rounds still get longer and pricier, but the author is fixing in parallel by then.
+- Unknown: how much of the gain is the new prompt and how much the real bugs (the old prompt wasn't run on this diff), and whether glm behaves the same.
