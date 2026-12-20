@@ -398,8 +398,6 @@
             <TextBlock Foreground="{DynamicResource FixFg}" Text="{Binding Banner}" TextWrapping="Wrap" IsVisible="{Binding Banner, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
           <StackPanel x:Name="RunActions" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Margin="0,-4,140,0">
-            <Button Content="Copy exchange" Click="OnCopyExchange" IsEnabled="{Binding HasExchange}"
-                    ToolTip.Tip="Copy every round's findings with the author's responses (and your decisions) as plain text" />
             <Button Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}" />
           </StackPanel>
         </Grid>

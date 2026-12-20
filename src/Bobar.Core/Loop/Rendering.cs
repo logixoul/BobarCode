@@ -51,39 +51,6 @@ public static class Rendering
         sb.Append(f.Explanation.Trim()).Append("\n\n");
     }
 
-    /// <summary>The Exchange tab: every round's findings with the author's responses, plain text.</summary>
-    public static string Exchange(IReadOnlyList<RoundData> rounds, DecisionsFile? decisions)
-    {
-        var sb = new StringBuilder();
-        foreach (var r in rounds)
-        {
-            sb.Append($"══ Round {r.Number} ══\n\n");
-            if (r.Review is null) { sb.Append("(review in progress)\n\n"); continue; }
-            if (r.Review.Withdrawn.Count > 0) sb.Append($"Reviewer withdrew: {string.Join(", ", r.Review.Withdrawn)}\n\n");
-            if (r.Review.Findings.Count == 0) sb.Append("No findings.\n\n");
-            foreach (var f in r.Review.Findings)
-            {
-                sb.Append($"{f.Id} [{f.Severity.Name()}] {f.Title}");
-                if (f.PreviousId is not null) sb.Append($"   ({f.Origin.Name()} from {f.PreviousId})");
-                sb.Append('\n');
-                if (f.Refs.Count > 0) sb.Append("  ").Append(string.Join(", ", f.Refs)).Append('\n');
-                foreach (var w in f.Warnings) sb.Append($"  (warning: {w})\n");
-                sb.Append(Indent(f.Explanation.Trim(), "  ")).Append('\n');
-                var resp = r.Response?.Responses.FirstOrDefault(x => x.Id == f.Id);
-                if (resp is not null)
-                    sb.Append($"  → Author: {(resp.Action == AuthorAction.Ask ? "ASK THE USER" : resp.Action.Name().ToUpperInvariant())}. {resp.Reasoning}\n");
-                var dec = decisions?.Decisions.FirstOrDefault(d => d.Id == f.Id);
-                if (dec is not null)
-                    sb.Append($"  → You: {(dec.Decision == UserDecision.Fix ? "FIX IT" : "DISMISS")}.{(string.IsNullOrWhiteSpace(dec.Comment) ? "" : " " + dec.Comment)}\n");
-                sb.Append('\n');
-            }
-        }
-        if (!string.IsNullOrWhiteSpace(decisions?.Comment)) sb.Append($"Your overall comment: {decisions!.Comment}\n");
-        return sb.ToString();
-    }
-
-    private static string Indent(string text, string pad) => pad + text.Replace("\n", "\n" + pad);
-
     /// <summary>A discusser's solution.md for one round: the solution, then any messages it sent.</summary>
     public static string DiscussTurn(string discusser, int round, DiscussTurnFile turn)
     {
@@ -94,43 +61,6 @@ public static class Rendering
             sb.Append($"\n# Messages {discusser} sent in round {round}\n\n");
             foreach (var (to, text) in turn.Messages) sb.Append($"## To {to}\n\n").Append(text.Trim()).Append("\n\n");
         }
-        return sb.ToString();
-    }
-
-    /// <summary>A discussion as plain text: the question, every round's solutions and messages, the user's answers, the report.</summary>
-    public static string DiscussExchange(string question, IReadOnlyList<(int Round, string Discusser, DiscussTurnFile? Turn, string? Dropped)> turns,
-        QuestionsFile? questions, AnswersFile? answers, ReportFile? report)
-    {
-        var sb = new StringBuilder();
-        sb.Append("══ The question ══\n\n").Append(question.Trim()).Append("\n\n");
-        foreach (var g in turns.GroupBy(t => t.Round))
-        {
-            sb.Append($"══ Round {g.Key} ══\n\n");
-            foreach (var (_, who, turn, dropped) in g)
-            {
-                if (turn is null)
-                {
-                    sb.Append($"── {who}: {dropped ?? "no reply"} ──\n\n");
-                    continue;
-                }
-                sb.Append($"── {who} ──\n\n").Append(turn.Solution.Trim()).Append("\n\n");
-                foreach (var (to, text) in turn.Messages) sb.Append($"  → message to {to}:\n").Append(Indent(text.Trim(), "    ")).Append("\n\n");
-            }
-        }
-        if (questions is not null)
-        {
-            sb.Append("══ Questions for you ══\n\n");
-            foreach (var q in questions.Questions)
-            {
-                sb.Append($"{q.Id}. {q.Title}\n");
-                var a = answers?.Answers.FirstOrDefault(x => x.Id == q.Id);
-                if (a?.Option is { } o && o >= 0 && o < q.Options.Count) sb.Append($"  → You chose: {q.Options[o].Label}\n");
-                if (!string.IsNullOrWhiteSpace(a?.Comment)) sb.Append($"  → Your comment: {a!.Comment!.Trim()}\n");
-                sb.Append('\n');
-            }
-            if (!string.IsNullOrWhiteSpace(answers?.Comment)) sb.Append($"Your overall comment: {answers!.Comment!.Trim()}\n\n");
-        }
-        if (report is not null) sb.Append("══ The report ══\n\n").Append(report.Markdown.Trim()).Append('\n');
         return sb.ToString();
     }
 }

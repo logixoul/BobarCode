@@ -220,22 +220,6 @@ public sealed partial class DiscussViewModel(RunPaths run, Func<Redactor> redact
         if (!string.IsNullOrWhiteSpace(a.Comment)) sb.Append($"\n{a.Comment.Trim()}\n");
         return sb.ToString().TrimEnd();
     }
-
-    /// <summary>The whole discussion as plain text (Copy exchange).</summary>
-    public string ExchangeText(RunState s)
-    {
-        var turns = new List<(int, string, DiscussTurnFile?, string?)>();
-        foreach (var r in s.DiscussRounds)
-            foreach (var sh in r.Live)
-            {
-                var drop = r.Dropped.FirstOrDefault(d => d.Discusser == sh);
-                turns.Add((r.Number, sh, RunFiles.ReadJson(run.Round(r.Number).Discusser(sh).Output, BobarJson.Compact.DiscussTurnFile),
-                    drop is null ? null : $"dropped out: {drop.Reason}"));
-            }
-        return Core.Loop.Rendering.DiscussExchange(RunFiles.ReadShared(run.Prompt) ?? "", turns,
-            RunFiles.ReadJson(run.Questions, BobarJson.Compact.QuestionsFile), RunFiles.ReadJson(run.Answers, BobarJson.Compact.AnswersFile),
-            RunFiles.ReadJson(run.Report, BobarJson.Compact.ReportFile));
-    }
 }
 
 /// <summary>The author's questions: one card each, with its options and an optional comment. Submit writes answers.json.</summary>

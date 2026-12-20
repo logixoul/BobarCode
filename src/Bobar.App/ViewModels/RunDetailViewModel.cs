@@ -11,7 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Bobar.App.ViewModels;
 
-/// <summary>The right pane for the selected run: the summary, a round's reviewer activity, Copy exchange, Cancel.</summary>
+/// <summary>The right pane for the selected run: the summary, a round's reviewer activity, Cancel.</summary>
 public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run) : ObservableObject
 {
     private int _eventCount = -1;
@@ -28,13 +28,6 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
 
     [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty] public partial string Subtitle { get; set; } = "";
-    [ObservableProperty] public partial bool HasExchange { get; set; }
-
-    /// <summary>Every round's findings with the author's responses (and your decisions), as plain text for pasting elsewhere;
-    /// for a discussion, the question, every round's solutions and messages, your answers and the report.</summary>
-    public string ExchangeText() => Discuss is not null && _state is not null ? Discuss.ExchangeText(_state) : Rendering.Exchange(_rounds, _decisions);
-
-    private RunState? _state;
     /// <summary>Set for a discussion: its table, solutions, questions and report replace the review table.</summary>
     [ObservableProperty] public partial DiscussViewModel? Discuss { get; set; }
     [ObservableProperty] public partial bool IsDiscuss { get; set; }
@@ -62,7 +55,6 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
 
     public void Refresh(RunState s, RunStatusKind status)
     {
-        _state = s;
         Title = s.Label;
         var started = s.Started;
         Subtitle = started is null ? ""
@@ -79,7 +71,6 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
         {
             Discuss ??= new DiscussViewModel(Paths, () => main.Redactor, main.Refresh);
             Discuss.Update(s);
-            HasExchange = s.DiscussRounds.Any(r => r.Replies.Count > 0);
             Banner = s.Phase == RunPhase.AwaitingAnswers && File.Exists(Paths.Answers)
                 ? "Your answers are submitted. The author's session picks them up with `bobar-cli review wait`; if it's gone, run that yourself or tell Claude."
                 : "";
@@ -117,7 +108,6 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
             _decisionsFile = RunReader.LoadDecisions(Paths);
             _userQuestions = UserQuestions.Load(Paths, s, _rounds);
             _decisions = _userQuestions.MergedWith(_decisionsFile);
-            HasExchange = _rounds.Any(r => r.Review is not null);
             var h = s.Hindsight is null ? null : RunReader.LoadHindsight(Paths);
             Hindsight.Update(s.WantsHindsight, h is null ? null : HindsightView.Build(h, _rounds, _decisions));
         }
