@@ -387,7 +387,7 @@ public static class PromptBuilder
 
         ## One finding at a time
 
-        Return exactly one finding per reply, in a `findings` array of one. {{(explore ? "The author starts reading it" : "The author starts fixing it")}} the moment you return it, while you keep {{(explore ? "exploring" : "reviewing")}}. So as soon as you have checked your first finding against the code, stop and return it: don't survey everything first, and don't look for a more important one first. You'll then be asked for the next one. A returned finding can't be taken back, so check it first.
+        Return exactly one finding per reply, in a `findings` array of one. {{(explore ? "The author starts reading it" : "The author starts fixing it")}} the moment you return it, while you keep {{(explore ? "exploring" : "reviewing")}}. So as soon as you have checked your first finding against the code, stop and return it, even if it's minor: don't survey everything first, and don't look for a more important one first. Order doesn't matter: the author handles every finding, and you'll be asked for the next one right away, so nothing you'd have reported is lost.
 
         Return {"findings": []} only when you have nothing left to report: that ends your {{(explore ? "exploration" : "review")}}.
         """;
