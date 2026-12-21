@@ -55,7 +55,7 @@
   .\scripts\smoke.ps1 -Reviewer opus -RealOpus
 #>
 param(
-    [ValidateSet("ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ergo", "mimo-pro", "mimo-flash", "hy4", "hy4-flash", "opus")][string]$Reviewer = "ds-old",
+    [ValidateSet("ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ergo", "mimo-pro", "mimo-flash", "hy4", "hy4-flash", "ds-1017", "opus")][string]$Reviewer = "ds-old",
     [switch]$RealOpus,
     [switch]$Keep,
     [string]$RepoDir,
@@ -127,6 +127,14 @@ if ($ServiceTier) {
     $cfg.reviewers.$Reviewer | Add-Member -Force serviceTier $ServiceTier
     $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $cfgFile
     Write-Host "'$Reviewer' runs on the '$ServiceTier' service tier (no price for it in the table, so our cost is unknown)."
+}
+
+if ($Reviewer -eq "ds-1017") { # DeepSeek V4.1 Flash 1017 on OpenRouter, pinned to Baseten fast (not in the default config; INFRA_FINDINGS §7)
+    $cfgFile = Join-Path $cfgDir "config.json"
+    $cfg = Get-Content -Raw $cfgFile | ConvertFrom-Json
+    $cfg.reviewers | Add-Member -Force "ds-1017" ([pscustomobject]@{ kind = "pi"; provider = "openrouter"; model = "deepseek/deepseek-v4.1-flash-1017:nitro"; thinking = "high"; env = @("OPENROUTER_API_KEY") })
+    $cfg.prices | Add-Member -Force "openrouter/deepseek/deepseek-v4.1-flash-1017:nitro" ([pscustomobject]@{ input = 0.6; output = 2.4; cacheRead = 0.014 })
+    $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $cfgFile
 }
 
 if ($Incremental) {

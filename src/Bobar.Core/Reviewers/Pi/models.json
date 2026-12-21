@@ -111,6 +111,21 @@
     "openrouter": {
       "models": [
         {
+          "id": "deepseek/deepseek-v4.1-flash-1017:nitro",
+          "name": "DeepSeek: V4.1 Flash 1017 (Baseten fast)",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": ["text"],
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "compat": {
+            "supportsDeveloperRole": false, "thinkingFormat": "openrouter", "supportsStrictMode": true, "sendSessionAffinityHeaders": true,
+            "openRouterRouting": { "order": ["baseten/fast"], "allow_fallbacks": false }
+          },
+          "thinkingLevelMap": { "off": null, "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": null, "max": null },
+          "cost": { "input": 0.6, "output": 2.4, "cacheRead": 0.014, "cacheWrite": 0 }
+        },
+        {
           "id": "openai/gpt-6.2-sol",
           "name": "OpenAI: GPT-6.2 Sol",
           "api": "openai-completions",
