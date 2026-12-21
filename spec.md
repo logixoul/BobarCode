@@ -134,7 +134,7 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
   }
 }
 ```
-- A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol`, `terra`, `glm`, `qwen4`, `ds`, `ergo`, `mimo-pro`, `mimo-flash`, `hy4`, `hy4-flash`, `opus`). Add more by adding keys.
+- A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol`, `terra`, `glm`, `qwen4`, `ds`, `ds-ultrafast`, `ergo`, `mimo-pro`, `mimo-flash`, `hy4`, `hy4-flash`, `opus`). Add more by adding keys.
 - `env` lists the `keys.env` entries passed to that reviewer's process, and only those.
 - `efforts` (optional): the effort levels the reviewer offers, lightest first, from the kind's (`pi`: off, minimal, low, medium, high, xhigh, max; `claude`: low to max). Without it, all of the kind's. A run may use another level than the configured `thinking`/`effort` with a **reviewer spec** `<shorthand>@<effort>` (e.g. `sol@high`) wherever a shorthand is taken (`--reviewer`, `--models`); the level must be one the reviewer offers, and `run_started` records the config with it applied. The lists come from the effort probes in INFRA_FINDINGS §4 (levels that make no difference are left out); for a Pi model declared in BobarCode's `models.json`, the list must be exactly the levels its `thinkingLevelMap` maps, since Pi clamps the others (every default reviewer on such a model has one; a test checks they match).
 - `hidden: true` (optional): left out of the reviewer picker (§8c, §11), e.g. the `*-old` ones; it can still be named.
