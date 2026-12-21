@@ -319,3 +319,11 @@ Measured 2026-12-20 with `scripts/smoke.ps1 -RepoDir <worktree> [-Incremental]`,
 | ds (current), incremental | 6, 16, 42 s | 0.2k | 271 s | 56.0k (51.0k) | $0.18 |
 
   1017 called `report_finding` one call per message, not in parallel, and only at the end. Its reasoning had both retry bugs marked "Report as bug" at 6.8 s. So the late reporting isn't multi-call batching: both models treat `report_finding` as the review's last step. Both wrote a file early, and 1017 very early, but both put everything they had into one write, probably because the prompt said to save the whole file each time. So the custom tool itself is what gets held back: the same 3 bugs left 1017 at 8.5 s as a file write, and at 77 s as `report_finding`. 1017 on Baseten fast is also quick: 44–86 s rounds.
+- **One file per finding: slower, and the batching shows as parallel calls.** Same throwaway setup as file mode (no `report_finding`, Pi's `write` tool, final reply still the findings JSON), but the prompt said to create a new `finding-<n>.md` for each finding as soon as it was checked, and never rewrite one. Same diff, one run per model (patch kept on the dev machine as `D:\BobarTestRepos\files-exp.patch`):
+
+| Model | First findings out at | Batches | Reasoning before the first | Round | Output (reasoning) tokens | Cost |
+|---|---|---|---|---|---|---|
+| ds (current) | 3 bugs at 84 s (single file: 48 s) | 3 + 1 + 2 | 17.7k (single file: 9.6k) | 211 s | 46.9k (40.5k) | $0.16 |
+| 1017 | 3 bugs at 27 s (single file: 8.5 s) | 3 + 3 | 14.2k (single file: 2.9k) | 72 s | 44.2k (36.9k) | $0.17 |
+
+  Both models made each batch as parallel `write` calls in one message. That's the trained tool-call batching, and 1017 has it too, though it didn't show with `report_finding`, which it called once per message. Separate files also delayed the first write: both spent much more reasoning first, gathering a set before writing any of it. With a single file, the first write carried whatever they had. So every single-turn mode batches in some form. A single file is the fastest, especially on 1017. Only incremental gets findings out one at a time.
