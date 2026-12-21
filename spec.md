@@ -94,6 +94,8 @@ scripts/make-ico.ps1           regenerates src/Bobar.App/Assets/icon.ico from ic
     response.json        validated author response
     ledger.json          explore runs only: which earlier rejection each P id in the prompt stands for (§8a)
   round-2/ …
+  (a parallel review, §5b: each round's prompt.md, history.md, reviewer.jsonl, findings.jsonl and review.json sit in
+   round-k/<lane>/, one folder per reviewer; the snapshot, diffs, verdicts and response stay in round-k/)
   user-answers.jsonl     your answers to the author's questions during the loop (written by the GUI, append-only; §5a)
   decisions.json         your decisions (written by the GUI)
   hindsight.json         the author's hindsight on the finished run (§7)
@@ -194,6 +196,16 @@ Severities are `bug | risk | design | nit`, and all of them count, nits included
 Both are final.
 
 **After the end:** the hindsight (§7) is recorded after `run_finished`, for every outcome except cancelled, and except an error before any review came back (nothing to rate). It never changes the outcome or reopens the loop.
+
+## 5b. Several reviewers in parallel
+
+`review start --reviewer ds,sol@high` (up to 26, none named twice; explore runs take one) runs one **lane** per reviewer, with ids `a`, `b`, … in the order given. `run_started.lanes` lists them (id, shorthand, spec, resolved config); `reviewer` is the specs joined with ", " and `reviewerConfig` the first one's. A single reviewer keeps everything as before.
+
+- **Rounds are synchronized.** Review k calls every lane still going, at once, on one shared snapshot; the round ends when all have returned. Each lane has its own session, history (its own findings and the author's answers to them), prompt and files (`round-k/<lane>/`). Finding ids carry the lane: `R2a.3`. No lane sees another's findings; the author answers all of them in one response and may fix a shared problem once.
+- **A lane goes on** while §5's table, applied to its own findings and the author's answers to them, says "next round"; a lane with no findings is done (clean). The run goes on while any lane goes on and k < `maxRounds`. When none does, it ends: **awaiting decisions** with the rejects from each lane's last round (deadlock; cap if some lane would have gone on), or with open questions, else **done** (clean if every lane's last round was clean, else decided; cap if k hit `maxRounds` with nothing rejected).
+- **A failing lane drops out** (`reviewer_dropped`: round, lane, reason) after its own retries; the others go on. If every lane fails, the run ends in an error.
+- **Hindsight** adds `reviewers: [{"lane": "a", "usefulness": 1-10, "reason": "…"}]`, required for every lane that returned a review: each reviewer rated as if it had been the only one. `hindsight_submitted.lanes` holds those scores plus each lane's wrongly accepted/rejected counts.
+- **The GUI** shows one row per lane in each round (the round number on its first), each with its own chips, counts, time, cost and Activity button; the Hindsight section lists each reviewer's rating.
 
 ## 6. Capturing "the uncommitted changes"
 
@@ -431,10 +443,11 @@ claude -p --output-format stream-json --verbose --model <m> --effort <e>
 | type | fields |
 |---|---|
 | `run_started` | repo, base, seed, commits (sha + message; `--from` only), reviewer shorthand + resolved config, maxRounds; `kind: "explore"` for an explore run, `"discuss"` for a discussion, `"plan"` for a plan review (`--plan`) (absent: a code review); `name`, the display name (a review's `--name`, else the id's name part); `project`, the main checkout's folder name from `git rev-parse --git-common-dir` (the same for all of a repo's worktrees; absent outside git) |
-| `review_requested` | round |
-| `reviewer_retry` | round, reason, delaySeconds, fresh (a failed resume redone in a fresh session) |
+| `review_requested` | round, lanes (a parallel review, §5b: the lanes called) |
+| `reviewer_retry` | round, reason, delaySeconds, fresh (a failed resume redone in a fresh session); lane, in a parallel review (as for `reviewer_repair` and `review_received`) |
+| `reviewer_dropped` | round, lane, reason: a parallel review's lane that failed (§5b) |
 | `review_received` | round, counts by severity, maintained/new/withdrawn counts, durationMs, usage, costUsd (or null), models, reasoning, sessionId |
-| `author_responded` | round, fix counts by severity, reject count, asked count |
+| `author_responded` | round, fix counts by severity, reject count, asked count; lanes (fix and reject count per lane, §5b) |
 | `awaiting_decisions` | round, ids, reason (`deadlock`\|`cap`\|`questions`), asked (the ids among them that are open questions) |
 | `answers_delivered` | round, fix ids, dismiss ids: the user's answers (§5a) the CLI handed to the author |
 | `decisions_submitted` | fix/dismiss counts |
@@ -472,13 +485,14 @@ You decided: fix 1. Ending review session.
 
 **Single instance:** a named mutex. A second launch passes its arguments (e.g. `--run <id>`, `--pick <id>`) over a named pipe to the first instance, which comes to the front, and then exits.
 
-**Reviewer picker** (`--pick <id>`, from `bobar-cli pick`, §8c): a small window, owned by the main one but not modal, listing the config's reviewers that aren't `hidden`: a radio button (checkboxes with `multi`), the shorthand, the model, the price per 1M input / output tokens, and an effort dropdown with the reviewer's levels (plain text for a single level), preset to the configured effort. The last pick for the same purpose (kept in `gui.json`) is preselected, else the first reviewer (nothing with `multi`). Choosing an effort (closing a row's dropdown) ticks its row. OK (Enter; needs one reviewer, or two models with `multi`) writes the answer and remembers it; Cancel, Esc or closing the window answers cancelled. An answer it couldn't write is shown in the window, which stays open. It closes by itself once the request file is gone or its `until` has passed (the CLI stopped waiting, or was killed).
+**Reviewer picker** (`--pick <id>`, from `bobar-cli pick`, §8c): a small window, owned by the main one but not modal, listing the config's reviewers that aren't `hidden`: a radio button (checkboxes with `multi`), the shorthand, the model, the price per 1M input / output tokens, and an effort dropdown with the reviewer's levels (plain text for a single level), preset to the configured effort. The last pick for the same purpose (kept in `gui.json`) is preselected, else the first reviewer (nothing with `multi`). Choosing an effort (closing a row's dropdown) ticks its row. OK (Enter; needs one reviewer, or two models with `multi`) writes the answer and remembers it; Cancel, Esc or closing the window answers cancelled. An answer it couldn't write is shown in the window, which stays open. It closes by itself once the request file is gone or its `until` has passed (the CLI stopped waiting, or was killed). A single pick (not an explore's) notes at the bottom that a parallel run (§5b) takes the list on the skill's command line instead.
 
 **Window:**
 - **Menu:** a hamburger button flush with the window's top-left corner (on macOS, right of the traffic lights), full title-row height, so when maximized the screen's top-left pixel opens it. Its entries: **Settings**, **Model stats** and **Quit** (closes the window).
 
-  **Model stats**, a modal with two tabs:
+  **Model stats**, a modal with three tabs:
   - **Reviewers:** one row per reviewer shorthand, kind, provider and model, over finished runs (cancelled ones excluded). Each row shows runs, rated runs, average usefulness, average cost and time per run (error runs excluded: the failed call's time and cost aren't recorded), and "N of M fixes" accepted wrongly / "N of M rejects" rejected wrongly, over rated runs (`ReviewerStats.Build` in Core, pure). The first column is the user's own 1–5 star rating of the row (click a star to rate, the same star again to clear), kept in `gui.json` keyed by reviewer and model; rows sort by it, highest first, unrated last, keeping `Build`'s order within a rating.
+  - **Leaderboard** (`Leaderboard.Build` in Core, pure, derived from the runs, nothing persisted): reviewers compared head to head in parallel reviews (§5b). A reviewer here is its provider (`anthropic` for Claude), model, effort, service tier and incremental flag, not its shorthand. Each pair of lanes in a run gives one observation per axis: strength (the difference of their per-reviewer hindsight ratings), time (ln of the duration ratio) and cost (ln of the cost ratio; reviewers with no price, e.g. Claude's subscription, are left out). Error runs count for strength only, dropped lanes for none, cancelled runs not at all. Per axis and per connected group of reviewers, least squares fits one score per reviewer (mean 0), with σ² from the residuals (floored: 1 point, 0.25, 0.25); A is clearly better than B when the gap exceeds 2 standard errors of the difference. That partial order is shown as tiers (longest chain of reviewers clearly better), with the score (±1 SE; time and cost as ×ratio to the group's typical reviewer) and whom each clearly beats. **Pareto layers** combine all three axes on the point estimates: layer 1 holds the reviewers no other dominates (at least as good on all three, better on one), and so on; reviewers missing an axis are listed apart.
   - **Notes:** every hindsight, newest first: rating, repo, reviewer, the regret counts and the notes.
 
   **Settings**, a modal that picks the theme (System, Light or Dark) and, on Windows, the backdrop both panes show through (Blurred wallpaper, Mica or Acrylic, all composed by Windows so they keep up with a moving window; the run pane's tint is denser): each previewed at once, kept in `gui.json` on Save, reverted on Cancel; it also edits `reviewerInstructions` (§4), saving config.json (rewritten from the parsed config, so comments and unknown keys are dropped; a broken file is never overwritten). Its **Open config file** button opens `config.json` with the system's default app for `.json` (`Process.Start` with `UseShellExecute = true`); the config is created with defaults first if missing.

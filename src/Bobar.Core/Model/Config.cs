@@ -156,6 +156,23 @@ public sealed class ReviewerConfig
 
     [JsonIgnore] public string? Reasoning => Kind == ReviewerKinds.Claude ? Effort : Thinking;
 
+    /// <summary>
+    /// Who this reviewer is for the leaderboard, whatever shorthand names it: provider (anthropic for Claude), model, effort,
+    /// service tier and incremental mode, e.g. "commandcode/gpt-6.2-sol @ high" or "openrouter/openai/gpt-6.2-sol @ medium (flex, incremental)".
+    /// </summary>
+    [JsonIgnore] public string Identity
+    {
+        get
+        {
+            var who = Kind == ReviewerKinds.Claude ? $"anthropic/{Model}" : string.IsNullOrEmpty(Provider) ? Model : $"{Provider}/{Model}";
+            if (!string.IsNullOrWhiteSpace(Reasoning)) who += $" @ {Reasoning}";
+            var extra = new List<string>();
+            if (!string.IsNullOrWhiteSpace(ServiceTier)) extra.Add(ServiceTier.Trim());
+            if (Incremental) extra.Add("incremental");
+            return extra.Count == 0 ? who : $"{who} ({string.Join(", ", extra)})";
+        }
+    }
+
     /// <summary>Short model name with its effort for display, e.g. gpt-6.1-terra @ medium.</summary>
     [JsonIgnore] public string ModelWithEffort => string.IsNullOrWhiteSpace(Reasoning) ? ModelShort : $"{ModelShort} @ {Reasoning}";
 }

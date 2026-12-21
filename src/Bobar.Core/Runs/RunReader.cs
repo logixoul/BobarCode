@@ -10,12 +10,31 @@ public static class RunReader
 {
     public static RunState LoadState(RunPaths run) => RunState.Fold(run.RunId, EventLog.Read(run));
 
+    /// <summary>
+    /// Round k's review.json and response.json. In a parallel review, each lane's review.json (round-k/&lt;lane&gt;/) that exists so
+    /// far, combined in lane order (the review is null while none does); <see cref="RoundDataLanes.ForLane"/> takes one lane's part.
+    /// </summary>
     public static RoundData LoadRound(RunPaths run, int k)
     {
         var rp = run.Round(k);
-        return new RoundData(k,
-            RunFiles.ReadJson(rp.Review, BobarJson.Compact.ReviewFile),
-            RunFiles.ReadJson(rp.Response, BobarJson.Compact.ResponseFile));
+        var review = RunFiles.ReadJson(rp.Review, BobarJson.Compact.ReviewFile) ?? LoadLaneReviews(rp);
+        return new RoundData(k, review, RunFiles.ReadJson(rp.Response, BobarJson.Compact.ResponseFile));
+    }
+
+    private static ReviewFile? LoadLaneReviews(RoundPaths rp)
+    {
+        if (!Directory.Exists(rp.Dir)) return null;
+        var lanes = Directory.EnumerateDirectories(rp.Dir).Select(Path.GetFileName).OfType<string>()
+            .Where(n => n.Length is > 0 and <= 2 && n.All(char.IsAsciiLetterLower)).Order(StringComparer.Ordinal);
+        ReviewFile? all = null;
+        foreach (var lane in lanes)
+        {
+            if (RunFiles.ReadJson(new RoundPaths(rp.Number, rp.Dir, lane).Review, BobarJson.Compact.ReviewFile) is not { } r) continue;
+            all ??= new ReviewFile { Round = rp.Number };
+            all.Findings.AddRange(r.Findings);
+            all.Withdrawn.AddRange(r.Withdrawn);
+        }
+        return all;
     }
 
     public static List<RoundData> LoadRounds(RunPaths run, RunState state)

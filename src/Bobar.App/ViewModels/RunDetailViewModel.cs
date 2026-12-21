@@ -60,6 +60,7 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
         Subtitle = started is null ? ""
             : s.IsDiscuss ? $"{(s.Repo.Length == 0 ? "no folder" : s.Repo)} · discussion between {string.Join(", ", started.Discussers.Select(d => d.Config.ModelWithEffort))} · {s.MaxRounds} rounds"
             : s.IsExplore ? $"{s.RepoName} · exploration by {started.ReviewerConfig.ModelWithEffort}"
+            : started.IsMulti ? $"{s.RepoName}{CommitsLabel(started)} · {started.Lanes!.Count} reviewers in parallel: {string.Join(", ", started.Lanes.Select(l => $"{l.Id} · {l.Config.ModelWithEffort}"))} · max {s.MaxRounds} rounds"
             : $"{s.RepoName}{CommitsLabel(started)} · {started.ReviewerConfig.ModelWithEffort} · max {s.MaxRounds} rounds";
         StatusLabel = status.Label();
         BadgeBrush = RunItemViewModel.Badge(status);
@@ -109,17 +110,19 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
             _userQuestions = UserQuestions.Load(Paths, s, _rounds);
             _decisions = _userQuestions.MergedWith(_decisionsFile);
             var h = s.Hindsight is null ? null : RunReader.LoadHindsight(Paths);
-            Hindsight.Update(s.WantsHindsight, h is null ? null : HindsightView.Build(h, _rounds, _decisions));
+            Hindsight.Update(s.WantsHindsight, h is null ? null : HindsightView.Build(h, _rounds, _decisions, s.Started));
         }
         var live = Live(s);
         ShowQuestions = s.Finished is null && s.Phase != RunPhase.AwaitingDecisions && !s.IsExplore;
         if (ShowQuestions) Questions.Update(s, _rounds, live, _userQuestions);
         ShowQuestions = ShowQuestions && Questions.HasCards;
-        Table.Update(SummaryTable.Build(s, _rounds, DateTimeOffset.Now, LastActivity(s), LiveCost(s), _decisions, live));
+        Table.Update(s.IsMulti
+            ? SummaryTable.Build(s, _rounds, DateTimeOffset.Now, decisions: _decisions, live: live, laneActivity: LaneActivity(s), laneCost: LaneCosts(s))
+            : SummaryTable.Build(s, _rounds, DateTimeOffset.Now, LastActivity(s), LiveCost(s), _decisions, live));
         UpdateActivity();
     }
 
-    private int? _activityRound;
+    private (int Round, string? Lane)? _activityRound;
 
     /// <summary>The reviewer activity of the round whose Activity button you clicked, tailed while shown.</summary>
     public ActivityFeed Activity { get; } = new();
@@ -130,12 +133,12 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
     /// <summary>Opens a round's activity below the table, or closes it if it is the one shown.</summary>
     private void ToggleActivity(RoundRowViewModel row)
     {
-        if (_activityRound == row.Number)
+        if (_activityRound == (row.Number, row.Lane))
         {
             CloseActivity();
             return;
         }
-        _activityRound = row.Number;
+        _activityRound = (row.Number, row.Lane);
         Activity.Clear();
         HasActivity = true;
         UpdateActivity(row.IsLive ? ActivityScroll.End : ActivityScroll.Top);
@@ -144,16 +147,16 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
     /// <summary>Keeps the shown round's activity current on each tick (live while its reviewer works).</summary>
     private void UpdateActivity(ActivityScroll scroll = ActivityScroll.Follow)
     {
-        var row = Table.Rounds.FirstOrDefault(r => r.Number == _activityRound);
+        var row = Table.Rounds.FirstOrDefault(r => (r.Number, r.Lane) == _activityRound);
         foreach (var r in Table.Rounds) r.IsActivityOpen = r == row;
-        if (_activityRound is not { } n) return;
+        if (_activityRound is not var (n, lane)) return;
         if (row is null)
         {
             CloseActivity();
             return;
         }
-        ActivityTitle = $"Round {n} · reviewer activity" + (row.IsLive ? " · live" : "");
-        Activity.Refresh(Paths.Round(n).ReviewerLog, row.IsLive ? "Waiting for activity…" : "(no activity was logged)", scroll);
+        ActivityTitle = $"Round {n}{(lane is null ? "" : $" · {row.Reviewer}")} · reviewer activity" + (row.IsLive ? " · live" : "");
+        Activity.Refresh(Paths.Round(n, lane).ReviewerLog, row.IsLive ? "Waiting for activity…" : "(no activity was logged)", scroll);
     }
 
     [RelayCommand]
@@ -172,7 +175,8 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
     {
         if (s.Finished is not null || s.CurrentRound is not { Response: null } r) return null;
         var rp = Paths.Round(r.Number);
-        var key = (s.Events.Count, Length(rp.Findings), Length(rp.Verdicts));
+        var findings = s.IsMulti ? r.Lanes.Sum(l => Length(Paths.Round(r.Number, l).Findings)) : Length(rp.Findings);
+        var key = (s.Events.Count, findings, Length(rp.Verdicts));
         if (key != (_liveRound.Events, _liveRound.Findings, _liveRound.Verdicts))
             _liveRound = (key.Item1, key.Item2, key.Item3, LiveRound.Load(Paths, s, _rounds));
         return _liveRound.Live;
@@ -196,6 +200,39 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
         if (_live.Path != f.FullName || _live.Length != f.Length || !ReferenceEquals(_live.Prices, prices))
             _live = (f.FullName, f.Length, prices, Pricing.LiveCost(cfg, RunFiles.ReadShared(f.FullName) ?? "", prices, main.PricePerSearch));
         return _live.Cost;
+    }
+
+    private readonly Dictionary<string, (long Length, IReadOnlyDictionary<string, Price>? Prices, double? Cost)> _laneLive = [];
+
+    /// <summary>A parallel review: the cost so far of each Pi lane still reviewing in the round in progress.</summary>
+    private Dictionary<string, double> LaneCosts(RunState s)
+    {
+        var costs = new Dictionary<string, double>();
+        if (s.Phase != RunPhase.Reviewing || s.CurrentRound is not { } r) return costs;
+        var prices = main.Prices;
+        foreach (var lane in r.Lanes.Where(l => !r.LaneDone(l)))
+        {
+            var cfg = s.Started!.ConfigOf(lane);
+            var f = new FileInfo(Paths.Round(r.Number, lane).ReviewerLog);
+            if (cfg.Kind != ReviewerKinds.Pi || !f.Exists) continue;
+            if (!_laneLive.TryGetValue(f.FullName, out var c) || c.Length != f.Length || !ReferenceEquals(c.Prices, prices))
+                _laneLive[f.FullName] = c = (f.Length, prices, Pricing.LiveCost(cfg, RunFiles.ReadShared(f.FullName) ?? "", prices, main.PricePerSearch));
+            if (c.Cost is { } v) costs[lane] = v;
+        }
+        return costs;
+    }
+
+    /// <summary>A parallel review: each lane's reviewer.jsonl mtime in the round in progress.</summary>
+    private Dictionary<string, DateTimeOffset> LaneActivity(RunState s)
+    {
+        var d = new Dictionary<string, DateTimeOffset>();
+        if (s.Phase != RunPhase.Reviewing || s.CurrentRound is not { } r) return d;
+        foreach (var lane in r.Lanes)
+        {
+            var f = new FileInfo(Paths.Round(r.Number, lane).ReviewerLog);
+            if (f.Exists) d[lane] = new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero);
+        }
+        return d;
     }
 
     /// <summary>reviewer.jsonl's mtime for the round in progress: how a stuck model shows up.</summary>

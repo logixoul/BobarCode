@@ -16,7 +16,7 @@ namespace Bobar.Shots;
 /// check visual changes. The run is copied into a temp data dir first, so the real runs, trash and gui.json are never
 /// touched; config.json and keys.env are read from the real config dir as usual.
 ///
-///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--pick single|multi] [--theme light|dark] [--out dir]
+///   dotnet run --project tools/Bobar.Shots -- --run &lt;id or prefix&gt; [--zoom 1.5,2] [--size 1280x820] [--expand] [--all] [--range 0-3] [--menu] [--pick single|multi] [--stats 0|1|2] [--theme light|dark] [--out dir]
 ///
 /// One PNG per zoom level (default 1), named &lt;run&gt;@&lt;zoom&gt;.png. --expand opens every round, finding and hindsight
 /// row first, and the last round's activity (a discussion's first turn); --all copies every run, not just that one, to fill the sidebar; --range picks the
@@ -116,6 +116,16 @@ public static class Program
                 menu.Hide();
                 Settle();
             }
+            if (Arg(args, "--stats") is { } tab)
+            {
+                var statsFile = Path.Combine(outDir, $"{source}-stats-{tab}.png");
+                if (!ShotStats(window, paths, int.Parse(tab, CultureInfo.InvariantCulture), size, statsFile))
+                {
+                    Console.Error.WriteLine("The Model stats window did not render.");
+                    return 1;
+                }
+                Console.WriteLine(statsFile);
+            }
             if (Arg(args, "--pick") is { } pickMode)
             {
                 var pickFile = Path.Combine(outDir, $"{source}-pick-{pickMode}.png");
@@ -150,6 +160,27 @@ public static class Program
         if (w.CaptureRenderedFrame() is not { } frame) return false;
         frame.Save(file, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         File.Delete(paths.PickRequestFile(id)); // closes without answering
+        w.Close();
+        return true;
+    }
+
+    /// <summary>--stats 0|1|2: the Model stats window on that tab (Reviewers, Leaderboard, Notes) over the copied runs (use --all), saved as &lt;run&gt;-stats-&lt;tab&gt;.png.</summary>
+    private static bool ShotStats(MainWindow window, BobarPaths paths, int tab, int[] size, string file)
+    {
+        var runs = Bobar.Core.Runs.RunReader.ListRuns(paths).Select(p => (p, Bobar.Core.Runs.RunReader.LoadState(p))).ToList();
+        var w = new ReviewersWindow
+        {
+            DataContext = new ReviewersViewModel(runs, _ => null, (_, _) => { }),
+            RequestedThemeVariant = window.RequestedThemeVariant,
+            Width = size[0],
+            Height = size[1],
+        };
+        w.Show(window);
+        Settle();
+        w.GetVisualDescendants().OfType<Avalonia.Controls.TabControl>().First().SelectedIndex = tab;
+        Settle();
+        if (w.CaptureRenderedFrame() is not { } frame) return false;
+        frame.Save(file, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         w.Close();
         return true;
     }

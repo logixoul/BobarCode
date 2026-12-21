@@ -16,10 +16,14 @@ public static partial class CliOutput
         if (s.IsExplore) return ExploreFindings(s, review);
         var sb = new StringBuilder();
         var counts = SeverityCounts.Of(review.Findings.Select(f => f.Severity));
-        sb.Append($"## Round {review.Round}: the reviewer returned {Summary.Plural(review.Findings.Count, "finding")} ({Summary.CountsText(counts)})");
-        if (review.Withdrawn.Count > 0) sb.Append($"; withdrew {review.Withdrawn.Count} ({string.Join(", ", review.Withdrawn)})");
-        sb.Append("\n\n");
-        foreach (var f in review.Findings) Rendering.AppendFinding(sb, f, "###");
+        if (s.IsMulti) AppendLaneFindings(sb, s, review, counts);
+        else
+        {
+            sb.Append($"## Round {review.Round}: the reviewer returned {Summary.Plural(review.Findings.Count, "finding")} ({Summary.CountsText(counts)})");
+            if (review.Withdrawn.Count > 0) sb.Append($"; withdrew {review.Withdrawn.Count} ({string.Join(", ", review.Withdrawn)})");
+            sb.Append("\n\n");
+            foreach (var f in review.Findings) Rendering.AppendFinding(sb, f, "###");
+        }
         sb.Append("---\n\n");
         sb.Append("For each finding, decide honestly: fix real problems; reject noise, misreadings and taste disagreements with a concrete reason (cite path:line). ");
         sb.Append("Answer `ask` to hand a finding to the user instead: required for a finding marked askUser (unless you reject it as wrong; it can't be `fix`), and allowed for any other when you are honestly unsure and the call turns on the user's preferences. Don't use it to pass off work. In its reasoning, say what the user is deciding and your view. The user answers in BobarCode while the loop goes on; their answers reach you at the top of a later result. ");
@@ -28,6 +32,25 @@ public static partial class CliOutput
         sb.Append(NextCommand(s.RunId, review.Findings.Select(f => f.Id)));
         sb.Append($"\nThis was review round {review.Round} of at most {s.MaxRounds}. Don't commit during the loop.\n");
         return new(Statuses.Findings, s.RunId, review.Round, sb.ToString());
+    }
+
+    /// <summary>A parallel review's round: one section per lane called this round, each reviewer's findings under it.</summary>
+    private static void AppendLaneFindings(StringBuilder sb, RunState s, ReviewFile review, SeverityCounts counts)
+    {
+        var round = s.Rounds.First(r => r.Number == review.Round);
+        sb.Append($"## Round {review.Round}: {Summary.Plural(round.Lanes.Count, "reviewer")} returned {Summary.Plural(review.Findings.Count, "finding")} ({Summary.CountsText(counts)})\n\n");
+        sb.Append("The reviewers work in parallel and independently: none sees another's findings. When two report the same problem, fix it once and answer both (e.g. \"same as R1b.2\").\n\n");
+        foreach (var lane in round.Lanes)
+        {
+            var mine = review.Findings.Where(f => LaneIds.Of(f.Id) == lane).ToList();
+            var withdrawn = review.Withdrawn.Where(id => LaneIds.Of(id) == lane).ToList();
+            var label = $"Reviewer {s.Started!.LaneLabel(lane)} ({s.Started.ConfigOf(lane).ModelWithEffort})";
+            if (round.Dropped.FirstOrDefault(d => d.Lane == lane) is { } dropped) { sb.Append($"### {label}: dropped out ({dropped.Reason})\n\n"); continue; }
+            sb.Append($"### {label}: {(mine.Count == 0 ? "no findings, so it is done" : Summary.Plural(mine.Count, "finding"))}");
+            if (withdrawn.Count > 0) sb.Append($"; withdrew {string.Join(", ", withdrawn)}");
+            sb.Append("\n\n");
+            foreach (var f in mine) Rendering.AppendFinding(sb, f, "####");
+        }
     }
 
     private static CommandResult ExploreFindings(RunState s, ReviewFile review)
@@ -176,7 +199,7 @@ public static partial class CliOutput
         };
         var sb = new StringBuilder($"{title}\n\n{(extra is null ? "" : extra + "\n\n")}```\n{feed}\n```\n");
         if (s.WantsHindsight && s.Hindsight is null)
-            sb.Append("\nSend your hindsight on this exploration once you know how its findings held up (after the change you chose, if any, has been reviewed); it rates the explorer.\n\n").Append(HindsightRequest(s.RunId));
+            sb.Append("\nSend your hindsight on this exploration once you know how its findings held up (after the change you chose, if any, has been reviewed); it rates the explorer.\n\n").Append(HindsightRequest(s));
         else AppendHindsight(sb, s);
         return new(status, s.RunId, 1, sb.ToString(), exit);
     }
@@ -194,14 +217,17 @@ public static partial class CliOutput
         if (!s.WantsHindsight) return;
         if (s.Hindsight is { } h)
         {
-            sb.Append($"\nYour hindsight is in ({Hindsight.Rating(h.Usefulness)}). Sending it again (`{Cli} review hindsight {s.RunId} --input -`) replaces it.\n");
+            var lanes = h.Lanes is { Count: > 0 } hl ? "; " + string.Join(", ", hl.Select(x => $"{x.Key}: {Hindsight.Rating(x.Value.Usefulness)}")) : "";
+            sb.Append($"\nYour hindsight is in ({Hindsight.Rating(h.Usefulness)}{lanes}). Sending it again (`{Cli} review hindsight {s.RunId} --input -`) replaces it.\n");
             return;
         }
-        sb.Append('\n').Append(HindsightRequest(s.RunId));
+        sb.Append('\n').Append(HindsightRequest(s));
     }
 
-    public static string HindsightRequest(string runId)
+    public static string HindsightRequest(RunState s)
     {
+        var runId = s.RunId;
+        var lanes = s.IsMulti ? ReviewEngine.RatedLanes(s) : [];
         var sb = new StringBuilder();
         sb.Append("## Hindsight\n\n");
         sb.Append("The run is over. Look back on it as a whole and say, candidly, how useful it was, which of your calls you would now make differently, and what BobarCode should change. This is for improving BobarCode: nothing is re-reviewed or reverted.\n\n");
@@ -210,26 +236,39 @@ public static partial class CliOutput
         sb.Append($"  - Severe: {Hindsight.Severe}. Significant: {Hindsight.Significant}.\n");
         sb.Append("- `acceptedWrongly`: findings you answered `fix` but in hindsight shouldn't have (needless, wrong, or churn), each with why.\n");
         sb.Append("- `rejectedWrongly`: findings you answered `reject` that in hindsight were right, each with why. Include ones the reviewer then withdrew, and ones the user sided with you on.\n");
-        sb.Append("- `notes`: Markdown. Why this rating, and what (if anything) should change in BobarCode to make it more useful, e.g. the reviewer's prompt, the round cap, how severities are handled, friction in the loop. Write \"Nothing to change.\" if nothing.\n\n");
-        sb.Append($"Send it (it returns at once; no need to run it in the background):\n\n");
-        sb.Append(HindsightCommand(runId));
+        sb.Append("- `notes`: Markdown. Why this rating, and what (if anything) should change in BobarCode to make it more useful, e.g. the reviewer's prompt, the round cap, how severities are handled, friction in the loop. Write \"Nothing to change.\" if nothing.\n");
+        if (lanes.Count > 0)
+        {
+            sb.Append("- `reviewers`: this run had several reviewers in parallel, and BobarCode compares them by these ratings. Rate each one below on the same scale, **as if it had been the only reviewer**: credit it for every issue it caught, even one another reviewer caught too. Its `reason` is a sentence or two.\n");
+            foreach (var l in lanes) sb.Append($"  - `{l}`: {s.Started!.LaneLabel(l)} ({s.Started.ConfigOf(l).ModelWithEffort}); its findings are the `R<k>{l}.<n>` ids\n");
+            sb.Append("  `usefulness` then rates the run as a whole.\n");
+        }
+        sb.Append($"\nSend it (it returns at once; no need to run it in the background):\n\n");
+        sb.Append(HindsightCommand(runId, lanes));
         return sb.ToString();
     }
 
-    public static string HindsightCommand(string runId)
-        => $"```\n{Cli} review hindsight {runId} --input - <<'EOF'\n{{\"usefulness\": <1-10>,\n \"acceptedWrongly\": [{{\"id\": \"...\", \"why\": \"...\"}}],\n \"rejectedWrongly\": [{{\"id\": \"...\", \"why\": \"...\"}}],\n \"notes\": \"...\"}}\nEOF\n```\nUse `[]` for a list with nothing in it.\n";
+    public static string HindsightCommand(string runId, IReadOnlyList<string>? lanes = null)
+    {
+        var reviewers = lanes is { Count: > 0 }
+            ? ",\n \"reviewers\": [" + string.Join(",\n   ", lanes.Select(l => $"{{\"lane\": \"{l}\", \"usefulness\": <1-10>, \"reason\": \"...\"}}")) + "]"
+            : "";
+        return $"```\n{Cli} review hindsight {runId} --input - <<'EOF'\n{{\"usefulness\": <1-10>,\n \"acceptedWrongly\": [{{\"id\": \"...\", \"why\": \"...\"}}],\n \"rejectedWrongly\": [{{\"id\": \"...\", \"why\": \"...\"}}],\n \"notes\": \"...\"{reviewers}}}\nEOF\n```\nUse `[]` for a list with nothing in it.\n";
+    }
 
     public static CommandResult HindsightSaved(RunState s, HindsightFile h)
     {
         var sb = new StringBuilder();
-        sb.Append($"Hindsight saved: {Hindsight.Rating(h.Usefulness)} ({Hindsight.Anchor(h.Usefulness)}); {h.AcceptedWrongly.Count} accepted wrongly, {h.RejectedWrongly.Count} rejected wrongly.\n\n");
+        sb.Append($"Hindsight saved: {Hindsight.Rating(h.Usefulness)} ({Hindsight.Anchor(h.Usefulness)}); {h.AcceptedWrongly.Count} accepted wrongly, {h.RejectedWrongly.Count} rejected wrongly.\n");
+        if (h.Reviewers is { Count: > 0 } rs) sb.Append("Per reviewer: ").Append(string.Join(", ", rs.Select(x => $"{s.Started?.LaneLabel(x.Lane)} {Hindsight.Rating(x.Usefulness)}"))).Append(".\n");
+        sb.Append('\n');
         if (!s.IsExplore) sb.Append(ReportLine(s)).Append('\n');
         return new(Statuses.HindsightSaved, s.RunId, null, sb.ToString());
     }
 
     public static CommandResult InvalidHindsight(RunState s, string errors)
         => new(Statuses.InvalidHindsight, s.RunId, null,
-            $"The hindsight was not accepted:\n{errors}\n\nFix the JSON and run it again:\n\n{(s.IsDiscuss ? DiscussHindsightCommand(s.RunId) : HindsightCommand(s.RunId))}", 2);
+            $"The hindsight was not accepted:\n{errors}\n\nFix the JSON and run it again:\n\n{(s.IsDiscuss ? DiscussHindsightCommand(s.RunId) : HindsightCommand(s.RunId, s.IsMulti ? ReviewEngine.RatedLanes(s) : null))}", 2);
 
     public static CommandResult Running(RunState s, bool liveHolder)
     {

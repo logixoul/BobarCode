@@ -27,6 +27,10 @@ public sealed partial class PickerViewModel : ObservableObject
     public string Hint => Multi
         ? "Tick at least two models and pick each one's effort. Enter: OK, Esc: cancel."
         : "Pick the reviewer and its effort. Enter: OK, Esc: cancel.";
+    /// <summary>A single-reviewer review pick: the picker picks one, so say how to run several in parallel.</summary>
+    public string ParallelNote => Multi || Purpose.Contains("explore", StringComparison.Ordinal) ? ""
+        : "For a parallel run, pass the list to the skill instead: /breview ds,sol@high";
+    public bool HasParallelNote => ParallelNote.Length > 0;
     public ObservableCollection<PickRowViewModel> Rows { get; } = [];
     /// <summary>config.json couldn't be read: shown instead of the rows, and only Cancel works.</summary>
     public string? Error { get; }

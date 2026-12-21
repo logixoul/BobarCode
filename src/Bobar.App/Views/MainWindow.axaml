@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Bobar.App.ViewModels"
         xmlns:v="using:Bobar.App.Views"
+        xmlns:state="using:Bobar.Core.State"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Bobar.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -446,6 +447,8 @@
                                     <TextBlock Classes="dim" Text="{Binding NumberText}" VerticalAlignment="Center" />
                                   </StackPanel>
                                   <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,4,80,4">
+                                    <TextBlock FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Margin="0,2,10,2"
+                                               Text="{Binding Reviewer}" IsVisible="{Binding HasReviewer}" />
                                     <ItemsControl ItemsSource="{Binding Chips}">
                                       <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -841,6 +844,25 @@
                       <TextBlock Classes="dim" Text="{Binding Hindsight.Anchor}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </WrapPanel>
                     <TextBlock Classes="dim" Text="The author hasn't sent its hindsight on this run yet." IsVisible="{Binding !Hindsight.HasHindsight}" />
+
+                    <StackPanel Spacing="6" IsVisible="{Binding Hindsight.HasReviewers}">
+                      <TextBlock Classes="th" Text="Each reviewer, as if it had been the only one" />
+                      <ItemsControl ItemsSource="{Binding Hindsight.Reviewers}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="state:LaneRating">
+                            <StackPanel Spacing="2" Margin="0,0,0,6">
+                              <WrapPanel>
+                                <TextBlock FontWeight="SemiBold" Text="{Binding Reviewer}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Classes="dim" Text="{Binding Model}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock FontWeight="SemiBold" Text="{Binding Rating}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Classes="dim" Text="{Binding Anchor}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                              </WrapPanel>
+                              <v:MarkdownView Markdown="{Binding Reason}" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
 
                     <StackPanel Spacing="2" IsVisible="{Binding Hindsight.HasAcceptedWrongly}">
                       <TextBlock Classes="th" Text="Accepted, but shouldn't have" />

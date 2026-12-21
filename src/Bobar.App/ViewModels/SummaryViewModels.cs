@@ -85,6 +85,9 @@ public sealed partial class HindsightViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasShouldChange))]
     public partial string ShouldChange { get; set; } = "";
     public bool HasShouldChange => ShouldChange.Length > 0;
+    /// <summary>A parallel review: the author's rating of each reviewer, as if it had been the only one.</summary>
+    [ObservableProperty] public partial IReadOnlyList<LaneRating> Reviewers { get; set; } = [];
+    [ObservableProperty] public partial bool HasReviewers { get; set; }
 
     /// <param name="wanted">The run finished in a way that calls for a hindsight (not cancelled).</param>
     public void Update(bool wanted, HindsightView? v)
@@ -99,14 +102,22 @@ public sealed partial class HindsightViewModel : ObservableObject
         HasRejectedWrongly = RejectedWrongly.Count > 0;
         Notes = v?.Notes ?? "";
         ShouldChange = v?.ShouldChange ?? "";
+        Reviewers = v?.Reviewers ?? [];
+        HasReviewers = Reviewers.Count > 0;
     }
 }
 
 /// <summary>One round of the Summary table. Updated in place each refresh, so expansion and focus survive.</summary>
-public sealed partial class RoundRowViewModel(int number, Action<RoundRowViewModel> toggleActivity) : ObservableObject
+/// <param name="lane">A parallel review's lane: the row is that reviewer's part of the round.</param>
+public sealed partial class RoundRowViewModel(int number, Action<RoundRowViewModel> toggleActivity, string? lane = null) : ObservableObject
 {
     public int Number { get; } = number;
-    public string NumberText { get; } = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string? Lane { get; } = lane;
+    /// <summary>The round number, shown on a round's first row only (a parallel review has one row per lane).</summary>
+    [ObservableProperty] public partial string NumberText { get; set; } = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>A parallel review: the lane's reviewer, e.g. "a · sol@high".</summary>
+    [ObservableProperty] public partial string Reviewer { get; set; } = "";
+    public bool HasReviewer => Lane is not null;
 
     [ObservableProperty] public partial IReadOnlyList<ChipViewModel> Chips { get; set; } = [];
     [ObservableProperty] public partial string ReviewerNote { get; set; } = "";
@@ -138,6 +149,7 @@ public sealed partial class RoundRowViewModel(int number, Action<RoundRowViewMod
             Findings = r.Findings.Select(f => new FindingViewModel(f) { IsExpanded = open.Contains(f.Id) }).ToList();
         }
         ReviewerNote = r.ReviewerNote;
+        Reviewer = r.Reviewer;
         FixText = r.Fix > 0 ? $"fix {r.Fix}" : "";
         RejectText = r.Reject > 0 ? $"reject {r.Reject}" : "";
         AskText = r.Ask > 0 ? $"ask {r.Ask}" : "";
@@ -174,12 +186,13 @@ public sealed partial class SummaryTableViewModel(Action<RoundRowViewModel> togg
     {
         for (var i = 0; i < m.Rounds.Count; i++)
         {
-            if (i >= Rounds.Count || Rounds[i].Number != m.Rounds[i].Number)
+            if (i >= Rounds.Count || Rounds[i].Number != m.Rounds[i].Number || Rounds[i].Lane != m.Rounds[i].Lane)
             {
                 while (Rounds.Count > i) Rounds.RemoveAt(Rounds.Count - 1);
-                Rounds.Add(new RoundRowViewModel(m.Rounds[i].Number, toggleActivity));
+                Rounds.Add(new RoundRowViewModel(m.Rounds[i].Number, toggleActivity, m.Rounds[i].Lane));
             }
             Rounds[i].Update(m.Rounds[i]);
+            Rounds[i].NumberText = i > 0 && m.Rounds[i - 1].Number == m.Rounds[i].Number ? "" : m.Rounds[i].Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
         while (Rounds.Count > m.Rounds.Count) Rounds.RemoveAt(Rounds.Count - 1);
         HasRounds = Rounds.Count > 0;

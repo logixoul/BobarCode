@@ -93,6 +93,19 @@ public sealed class HindsightFile
     public List<HindsightItem> RejectedWrongly { get; set; } = [];
     /// <summary>Markdown: why this rating, and what BobarCode should change.</summary>
     public string Notes { get; set; } = "";
+    /// <summary>A parallel review: one rating per reviewer that returned a review, each as if it had been the only reviewer.
+    /// Null for a single reviewer.</summary>
+    public List<LaneHindsight>? Reviewers { get; set; }
+}
+
+public sealed class LaneHindsight
+{
+    /// <summary>The lane id: "a", "b"….</summary>
+    public string Lane { get; set; } = "";
+    /// <summary>1..10, by the same anchors.</summary>
+    public int Usefulness { get; set; }
+    /// <summary>Why, in a sentence or two.</summary>
+    public string Reason { get; set; } = "";
 }
 
 public sealed class HindsightItem

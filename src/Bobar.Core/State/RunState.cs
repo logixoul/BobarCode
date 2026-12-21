@@ -34,8 +34,48 @@ public sealed class RoundState
     public DateTimeOffset RequestedAt { get; set; }
     public List<ReviewerRetry> Retries { get; } = [];
     public List<ReviewerRepair> Repairs { get; } = [];
+    /// <summary>The round's review. In a parallel review: every lane's combined (<see cref="Combine"/>), set once each lane called
+    /// this round has reviewed or dropped out, so a round reads the same either way.</summary>
     public ReviewReceived? Review { get; set; }
     public AuthorResponded? Response { get; set; }
+    /// <summary>A parallel review: the lanes called this round. Empty for a single reviewer.</summary>
+    public List<string> Lanes { get; set; } = [];
+    /// <summary>A parallel review: each lane's own review, as it came in.</summary>
+    public Dictionary<string, ReviewReceived> Reviews { get; } = new();
+    public List<ReviewerDropped> Dropped { get; } = [];
+
+    /// <summary>The lane has reviewed or dropped out this round.</summary>
+    public bool LaneDone(string lane) => Reviews.ContainsKey(lane) || Dropped.Any(d => d.Lane == lane);
+
+    /// <summary>A lane's review this round; with a null lane, the round's review.</summary>
+    public ReviewReceived? ReviewOf(string? lane) => lane is null ? Review : Reviews.GetValueOrDefault(lane);
+
+    internal void TryCombine()
+    {
+        if (Lanes.Count == 0 || !Lanes.All(LaneDone) || Reviews.Count == 0) return;
+        Review = Combine(Number, Lanes.Where(Reviews.ContainsKey).Select(l => Reviews[l]).ToList());
+    }
+
+    /// <summary>Lanes' reviews as one: counts and findings add up, time is the slowest lane's (they run at the same time),
+    /// cost is the sum (unknown if any lane's is).</summary>
+    public static ReviewReceived Combine(int round, IReadOnlyList<ReviewReceived> reviews) => new()
+    {
+        T = reviews.Max(r => r.T),
+        Round = round,
+        Counts = SeverityCounts.Of(reviews.SelectMany(r => r.Findings.Count > 0 ? r.Findings.Select(f => f.Severity) : Expand(r.Counts))),
+        Maintained = reviews.Sum(r => r.Maintained),
+        New = reviews.Sum(r => r.New),
+        Repeated = reviews.Sum(r => r.Repeated),
+        Withdrawn = reviews.Sum(r => r.Withdrawn),
+        Findings = [.. reviews.SelectMany(r => r.Findings)],
+        DurationMs = reviews.Max(r => r.DurationMs),
+        Usage = reviews.Aggregate(new TokenUsage(), (a, r) => a + r.Usage),
+        CostUsd = reviews.Any(r => r.CostUsd is null) ? null : reviews.Sum(r => r.CostUsd!.Value),
+        WebSearches = reviews.Sum(r => r.WebSearches),
+        Repaired = reviews.Any(r => r.Repaired),
+    };
+
+    private static IEnumerable<Severity> Expand(SeverityCounts c) => Enum.GetValues<Severity>().SelectMany(s => Enumerable.Repeat(s, c[s]));
 }
 
 /// <summary>A run's state, rebuilt by folding events.jsonl. Both exes use this one fold.</summary>
@@ -67,6 +107,10 @@ public sealed class RunState
     public DateTimeOffset? StartedAt => Events.Count > 0 ? Events[0].T : null;
     public DateTimeOffset? LastEventAt => Events.Count > 0 ? Events[^1].T : null;
     public RoundState? CurrentRound => Rounds.Count > 0 ? Rounds[^1] : null;
+    /// <summary>Several reviewers in parallel (`--reviewer a,b`).</summary>
+    public bool IsMulti => Started?.IsMulti == true;
+    /// <summary>A parallel review's lane ids, in order; empty for a single reviewer.</summary>
+    public IReadOnlyList<string> Lanes => Started?.Lanes?.Select(l => l.Id).ToList() ?? [];
     public string Repo => Started?.Repo ?? "";
     public const string NoFolder = "No folder";
     /// <summary>
@@ -108,7 +152,7 @@ public sealed class RunState
         null => "the run hasn't finished yet",
         { Outcome: Outcome.Cancelled } => "the run was cancelled",
         { Outcome: Outcome.Error } when IsDiscuss => "the discussion ended with an error before the report, so there is nothing to rate",
-        { Outcome: Outcome.Error } when !Rounds.Any(r => r.Review is not null) => "the reviewer failed before returning a review, so there is nothing to rate",
+        { Outcome: Outcome.Error } when !Rounds.Any(r => r.Review is not null || r.Reviews.Count > 0) => "the reviewer failed before returning a review, so there is nothing to rate",
         _ => null,
     };
 
@@ -153,10 +197,24 @@ public sealed class RunState
         switch (ev)
         {
             case RunStarted e: Started = e; break;
-            case ReviewRequested e: Round(e.Round).RequestedAt = e.T; break;
+            case ReviewRequested e:
+                var rq = Round(e.Round);
+                rq.RequestedAt = e.T;
+                rq.Lanes = e.Lanes ?? [];
+                break;
             case ReviewerRetry e: Round(e.Round).Retries.Add(e); break;
             case ReviewerRepair e: Round(e.Round).Repairs.Add(e); break;
+            case ReviewReceived { Lane: { } lane } e:
+                var rl = Round(e.Round);
+                rl.Reviews[lane] = e;
+                rl.TryCombine();
+                break;
             case ReviewReceived e: Round(e.Round).Review = e; break;
+            case ReviewerDropped e:
+                var rd = Round(e.Round);
+                rd.Dropped.Add(e);
+                rd.TryCombine();
+                break;
             case AuthorResponded e: Round(e.Round).Response = e; break;
             case AwaitingDecisions e: Awaiting = e; break;
             case DecisionsSubmitted e: Decisions = e; break;

@@ -20,6 +20,15 @@ public static class Summary
             var isLast = i == s.Events.Count - 1;
             switch (ev)
             {
+                case ReviewRequested { Lanes.Count: > 0 } e:
+                {
+                    var who = string.Join(", ", e.Lanes.Select(l => started!.LaneLabel(l)));
+                    var text = e.Round == 1 ? $"Requesting reviews from {who}…" : $"Sending the author's response to {who} and requesting re-review…";
+                    var round = s.Rounds.FirstOrDefault(r => r.Number == e.Round);
+                    var pending = round?.Review is null && !finished;
+                    lines.Add(Line(text, pending ? Live(e.T, now) : null));
+                    break;
+                }
                 case ReviewRequested e:
                 {
                     var text = s.IsExplore ? $"Asking {reviewerName} to explore the repository…"
@@ -30,6 +39,21 @@ public static class Summary
                     lines.Add(Line(text, pending ? Live(e.T, now) : null));
                     break;
                 }
+                case ReviewerRetry { Fresh: true, Lane: { } lane } e:
+                    lines.Add(Line($"{started!.LaneLabel(lane)}: the call in its resumed session failed ({Shorten(e.Reason)}); trying a fresh session…"));
+                    break;
+                case ReviewerRetry { Lane: { } lane } e:
+                    lines.Add(Line($"{started!.LaneLabel(lane)}: call failed ({Shorten(e.Reason)}); retrying in {Duration(TimeSpan.FromSeconds(e.DelaySeconds))}…"));
+                    break;
+                case ReviewerRepair { Lane: { } lane } e:
+                    lines.Add(Line($"{started!.LaneLabel(lane)}: output was invalid ({Shorten(e.Error)}); asking it to correct it…"));
+                    break;
+                case ReviewReceived { Lane: { } lane } e:
+                    lines.Add(Line(ReviewText(e, started!.LaneLabel(lane)), $"{Duration(TimeSpan.FromMilliseconds(e.DurationMs))} · {Cost(e.CostUsd, started.ConfigOf(lane))}"));
+                    break;
+                case ReviewerDropped e:
+                    lines.Add(Line($"{started!.LaneLabel(e.Lane)} dropped out in round {e.Round}: {Shorten(e.Reason)}"));
+                    break;
                 case ReviewerRetry { Fresh: true } e:
                     lines.Add(Line($"Reviewer call in the resumed session failed ({Shorten(e.Reason)}); trying a fresh session…"));
                     break;
@@ -59,8 +83,8 @@ public static class Summary
                     var n = e.Ids.Count - e.Asked.Count;
                     var text = e.Reason switch
                     {
-                        AwaitReason.Deadlock => $"Reviewer and author disagree on {Plural(n, "finding")}.",
-                        AwaitReason.Questions => "Nothing is left for the reviewer.",
+                        AwaitReason.Deadlock => $"{(s.IsMulti ? "Reviewers" : "Reviewer")} and author disagree on {Plural(n, "finding")}.",
+                        AwaitReason.Questions => s.IsMulti ? "Nothing is left for the reviewers." : "Nothing is left for the reviewer.",
                         _ => n > 0 ? $"Round cap ({s.MaxRounds}) reached with {Plural(n, "rejected finding")}." : $"Round cap ({s.MaxRounds}) reached.",
                     };
                     if (e.Asked.Count > 0) text += $" {Plural(e.Asked.Count, "question")} still open.";
@@ -138,6 +162,7 @@ public static class Summary
                         case Outcome.Reported: lines.Add(Line("The author sent its report. Done.")); break;
                         case Outcome.Explored: lines.Add(Line($"{Capitalize(e.Message)}. Done.")); break;
                         case Outcome.Clean when s.IsExplore: lines.Add(Line("Nothing to report. Done.")); break;
+                        case Outcome.Clean when s.IsMulti: lines.Add(Line("Every reviewer came back clean. Done.")); break;
                         case Outcome.Clean: lines.Add(Line("The review is clean. Done.")); break;
                         case Outcome.Cap: lines.Add(Line($"Round cap ({s.MaxRounds}) reached; the author's last fixes were not re-reviewed. Done.")); break;
                         // A run settled by the user's answers during the loop; one decided at the end has its decisions line.

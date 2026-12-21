@@ -27,7 +27,7 @@ public static class Program
 
         var runArg = new Argument<string>("run") { Description = "Run id (or a unique part of it)" };
 
-        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json, optionally @ an effort it offers (e.g. sol, sol@high, opus@max; 'fake' for testing). `pick` asks the user for it.", Required = true };
+        var reviewerOpt = new Option<string>("--reviewer") { Description = "Reviewer shorthand from config.json, optionally @ an effort it offers (e.g. sol, sol@high, opus@max; 'fake' for testing). For `review start`, several separated by commas review in parallel (e.g. ds,sol@high). `pick` asks the user for it.", Required = true };
         var descOpt = new Option<string?>("--desc") { Description = "File with the change description, or - for stdin (required unless --from; with --from, optional extra notes)" };
         var fromOpt = new Option<string?>("--from") { Description = "Review the commits from this one (inclusive) to HEAD, plus anything uncommitted; e.g. HEAD~2 for the last 3. Their messages are the description." };
         var repoOpt = new Option<string?>("--repo") { Description = "Repository directory (default: current directory)" };
@@ -141,7 +141,7 @@ public static class Program
         var review = new Command("review", "The review loop") { start, next, stream, verdicts, wait, cancel, show, hindsight };
 
         var forOpt = new Option<string>("--for") { Description = "What the pick is for, e.g. breview (BobarCode preselects the last pick made for it)", DefaultValueFactory = _ => "review" };
-        var multiOpt = new Option<bool>("--multi") { Description = "Pick several models (a discussion) instead of one reviewer" };
+        var multiOpt = new Option<bool>("--multi") { Description = "Pick several models (a discussion, or reviewers in parallel) instead of one reviewer" };
         var pick = new Command("pick", "Ask the user in BobarCode which reviewer (or models) and effort to use; prints PICKED: <spec>") { forOpt, multiOpt };
         pick.SetAction(async (pr, ct) => Print(stdout, await engine.PickAsync(pr.GetValue(forOpt)!, pr.GetValue(multiOpt), ct)));
 

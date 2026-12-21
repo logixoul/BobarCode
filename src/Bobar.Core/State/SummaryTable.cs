@@ -20,7 +20,7 @@ public sealed record FindingRow(string Id, Severity Severity, string Title, stri
 
 public enum RowState { Done, Reviewing, AuthorActing }
 
-/// <summary>One round of the Summary table.</summary>
+/// <summary>One round of the Summary table; in a parallel review, one lane's part of a round (<paramref name="Lane"/>, labelled <paramref name="Reviewer"/>).</summary>
 public sealed record RoundRow(
     int Number,
     RowState State,
@@ -32,7 +32,9 @@ public sealed record RoundRow(
     string Time,
     string Cost,
     IReadOnlyList<FindingRow> Findings,
-    int Ask = 0);
+    int Ask = 0,
+    string? Lane = null,
+    string Reviewer = "");
 
 /// <summary>The "You" row: waiting for, or showing, the user's decisions. Comment is the overall comment, once submitted.</summary>
 public sealed record DecisionRow(string Text, string Note, string Time, bool Pending, string Comment = "");
@@ -50,16 +52,27 @@ public static class SummaryTable
     /// <param name="liveCost">What the round in progress has cost so far (<see cref="Pricing.LiveCost"/>), when known.</param>
     /// <param name="decisions">decisions.json (with the answers given during the loop, <see cref="UserQuestions.MergedWith"/>), for each finding's "You decided" line.</param>
     /// <param name="live">The last round's streamed findings and declared verdicts (<see cref="LiveRound.Load"/>), while it's not settled.</param>
+    /// <param name="laneActivity">A parallel review: each lane's last reviewer activity in the round in progress (instead of <paramref name="lastActivity"/>).</param>
+    /// <param name="laneCost">A parallel review: what each lane still reviewing has cost so far (instead of <paramref name="liveCost"/>).</param>
     public static SummaryTableModel Build(RunState s, IReadOnlyList<RoundData> rounds, DateTimeOffset now, DateTimeOffset? lastActivity = null,
-        double? liveCost = null, DecisionsFile? decisions = null, LiveRound? live = null)
+        double? liveCost = null, DecisionsFile? decisions = null, LiveRound? live = null,
+        IReadOnlyDictionary<string, DateTimeOffset>? laneActivity = null, IReadOnlyDictionary<string, double>? laneCost = null)
     {
         var started = s.Started;
         var finished = s.Finished is not null;
         var rows = new List<RoundRow>();
         var last = s.Rounds.Count == 0 ? null : s.Rounds[^1];
+        if (s.IsMulti) liveCost = laneCost is { Count: > 0 } ? laneCost.Values.Sum() : null;
 
         foreach (var r in s.Rounds)
         {
+            if (s.IsMulti)
+            {
+                foreach (var lane in r.Lanes)
+                    rows.Add(LaneRow(s, r, lane, rounds.FirstOrDefault(d => d.Number == r.Number)?.ForLane(lane), now, laneActivity?.GetValueOrDefault(lane),
+                        laneCost?.GetValueOrDefault(lane), decisions, live, last));
+                continue;
+            }
             var data = rounds.FirstOrDefault(d => d.Number == r.Number);
             var review = r.Review;
             var verdicts = live?.Number == r.Number ? live.Verdicts : null;
@@ -118,8 +131,8 @@ public static class SummaryTable
             var n = Summary.Plural(aw.Ids.Count - aw.Asked.Count, "finding");
             var text = aw.Reason switch
             {
-                AwaitReason.Deadlock => $"Reviewer and author disagree on {n}",
-                AwaitReason.Questions => "Nothing left for the reviewer",
+                AwaitReason.Deadlock => $"{(s.IsMulti ? "Reviewers" : "Reviewer")} and author disagree on {n}",
+                AwaitReason.Questions => s.IsMulti ? "Nothing left for the reviewers" : "Nothing left for the reviewer",
                 _ => aw.Ids.Count > aw.Asked.Count ? $"Round cap reached with {n} rejected" : "Round cap reached",
             };
             if (aw.Asked.Count > 0) text += $"; {Summary.Plural(aw.Asked.Count, "question")} still open";
@@ -142,20 +155,21 @@ public static class SummaryTable
         var reviews = s.Rounds.Select(r => r.Review).OfType<ReviewReceived>().ToList();
         var streamedSoFar = !finished && live is not null && last is { Review: null } && last.Number == live.Number ? live.Streamed.Count : 0;
         // The unanswered round's declared verdicts count too, so the total agrees with its row.
-        var unanswered = rows.FirstOrDefault(r => r.Number == last?.Number && last?.Response is null && !finished);
-        var (declaredFix, declaredReject, declaredAsk) = unanswered is null ? (0, 0, 0) : (unanswered.Fix, unanswered.Reject, unanswered.Ask);
+        var unanswered = rows.Where(r => r.Number == last?.Number && last?.Response is null && !finished).ToList();
+        var (declaredFix, declaredReject, declaredAsk) = (unanswered.Sum(r => r.Fix), unanswered.Sum(r => r.Reject), unanswered.Sum(r => r.Ask));
         var asked = s.Rounds.Sum(r => r.Response?.Asked ?? 0) + declaredAsk;
         var total = new TotalRow(
             Summary.Plural(reviews.Sum(r => r.Counts.Total) + streamedSoFar, "finding") + (finished ? "" : " so far"),
             $"{s.Rounds.Sum(r => r.Response?.Fix.Total ?? 0)} {(s.IsExplore ? "accepted" : "fixed")} · " + (declaredFix > 0 ? $"{declaredFix} {(s.IsExplore ? "accepting" : "fixing")} · " : "")
                 + $"{s.Rounds.Sum(r => r.Response?.Rejected ?? 0) + declaredReject} rejected" + (asked > 0 ? $" · {asked} asked" : ""),
             Summary.Duration(TimeSpan.FromMilliseconds(reviews.Sum(r => r.DurationMs))),
-            TotalCost(reviews, started, finished ? null : liveCost));
+            TotalCost(reviews, Subscription(started), started, finished ? null : liveCost));
 
         var outcome = s.Finished?.Outcome switch
         {
             Outcome.Explored => $"Exploration answered: {s.Finished.Message}.",
             Outcome.Clean when s.IsExplore => "The explorer found nothing to report.",
+            Outcome.Clean when s.IsMulti => "Every reviewer came back clean.",
             Outcome.Clean => "The review is clean.",
             Outcome.Cap => $"Round cap ({s.MaxRounds}) reached. The author's last fixes were not re-reviewed.",
             Outcome.Decided => "Your decisions went to the author. Done.",
@@ -212,11 +226,79 @@ public static class SummaryTable
             : "";
 
 
-    private static string TotalCost(List<ReviewReceived> reviews, RunStarted? started, double? live)
+    /// <summary>Every reviewer of the run is on the subscription (Claude), so cost doesn't apply.</summary>
+    private static bool Subscription(RunStarted? started) => started?.IsMulti == true
+        ? started.Lanes!.All(l => l.Config.Kind == ReviewerKinds.Claude)
+        : started?.ReviewerConfig.Kind == ReviewerKinds.Claude;
+
+    /// <summary>One lane's row for round <paramref name="r"/> of a parallel review: like a single reviewer's round, from the lane's own review and data.</summary>
+    private static RoundRow LaneRow(RunState s, RoundState r, string lane, RoundData? data, DateTimeOffset now, DateTimeOffset? lastActivity, double? liveCost,
+        DecisionsFile? decisions, LiveRound? live, RoundState? last)
     {
-        if (started?.ReviewerConfig.Kind == ReviewerKinds.Claude) return "subscription";
+        var started = s.Started!;
+        var cfg = started.ConfigOf(lane);
+        var label = started.LaneLabel(lane);
+        var finished = s.Finished is not null;
+        var review = r.Reviews.GetValueOrDefault(lane);
+        var verdicts = live?.Number == r.Number ? live.Verdicts : null;
+        var notes = new List<string>();
+        var retries = r.Retries.Count(x => x.Lane == lane);
+        if (retries > 0) notes.Add(retries == 1 ? "retried once" : $"retried {retries}×");
+        if (r.Repairs.Any(x => x.Lane == lane) || review?.Repaired == true) notes.Add("output repaired");
+
+        if (r.Dropped.FirstOrDefault(d => d.Lane == lane) is { } dropped)
+        {
+            notes.Insert(0, $"dropped out: {dropped.Reason}");
+            return new RoundRow(r.Number, RowState.Done, [], string.Join(" · ", notes), 0, 0, "", "", "", [], 0, lane, label);
+        }
+        if (review is null)
+        {
+            var reviewing = !finished;
+            var note = reviewing
+                ? "Reviewing…" + (lastActivity is { } la && la >= r.RequestedAt ? $" last activity {Summary.Ago(now - la)} ago" : "")
+                : "no review";
+            if (notes.Count > 0) note += " · " + string.Join(", ", notes);
+            var streamed = reviewing && live?.Number == r.Number ? live.Streamed.Where(f => LaneIds.Of(f.Id) == lane).ToList() : [];
+            var (sFix, sReject, sAsk) = Tally(streamed, verdicts);
+            var sDecided = sFix + sReject + sAsk;
+            return new RoundRow(r.Number, reviewing ? RowState.Reviewing : RowState.Done, Chips(streamed.Select(f => (f.Severity, f.Origin))), note,
+                sFix, sReject, !reviewing || streamed.Count == 0 ? "" : sDecided < streamed.Count ? $"{streamed.Count - sDecided} to decide…" : "",
+                reviewing ? Summary.Duration(now - r.RequestedAt) : "",
+                !reviewing ? "" : liveCost is { } c ? Summary.Cost(c, cfg) + "…" : "…",
+                streamed.Select(f => Row(f, null, verdicts, decisions)).ToList(), sAsk, lane, label);
+        }
+
+        var chips = review.Findings.Count > 0
+            ? Chips(review.Findings.Select(f => (f.Severity, f.Origin)))
+            : Enum.GetValues<Severity>().Where(v => review.Counts[v] > 0).Select(v => new SeverityChip(v, review.Counts[v], null)).ToList();
+        var withdrawn = data?.Review?.Withdrawn ?? [];
+        if (withdrawn.Count > 0) notes.Insert(0, $"withdrew {string.Join(", ", withdrawn)}");
+        else if (review.Withdrawn > 0) notes.Insert(0, $"withdrew {review.Withdrawn}");
+        if (review.Counts.Total == 0 && chips.Count == 0) notes.Insert(0, r.Review is null && !finished ? "no findings (done) · waiting for the others" : "no findings (done)");
+
+        var resp = data?.Response;
+        // The author acts once every lane of the round is in.
+        var acting = r.Response is null && r.Review is not null && review.Counts.Total > 0 && !finished && s.Awaiting is null;
+        var stored = data?.Review?.Findings ?? [];
+        if (!acting && r.Review is not null) verdicts = null;
+        var (dFix, dReject, dAsk) = Tally(stored, verdicts);
+        var undecided = stored.Count - dFix - dReject - dAsk;
+        var authorNote = acting ? (dFix + dReject + dAsk == 0 ? "acting on them…" : undecided > 0 ? $"{undecided} to decide…" : dFix > 0 ? "fixing…" : "responding…")
+            : r == last && resp is not null && s.Finished?.Outcome == Outcome.Cap ? "not re-reviewed"
+            : "";
+        var answers = resp?.Responses.ToDictionary(x => x.Id) ?? [];
+        var findings = stored.Select(f => Row(f, answers.GetValueOrDefault(f.Id), verdicts, decisions)).ToList();
+        int Count(AuthorAction a) => resp?.Responses.Count(x => x.Action == a) ?? 0;
+        return new RoundRow(r.Number, acting ? RowState.AuthorActing : RowState.Done, chips, string.Join(" · ", notes),
+            resp is null ? dFix : Count(AuthorAction.Fix), resp is null ? dReject : Count(AuthorAction.Reject), authorNote,
+            Summary.Duration(TimeSpan.FromMilliseconds(review.DurationMs)), Summary.Cost(review.CostUsd, cfg), findings, resp is null ? dAsk : Count(AuthorAction.Ask), lane, label);
+    }
+
+    private static string TotalCost(List<ReviewReceived> reviews, bool subscription, RunStarted? started, double? live)
+    {
+        if (subscription) return "subscription";
         if (reviews.Count == 0 && live is null) return "";
         if (reviews.Any(r => r.CostUsd is null)) return "cost unknown";
-        return Summary.Cost(reviews.Sum(r => r.CostUsd!.Value) + (live ?? 0), started);
+        return Summary.Cost(reviews.Sum(r => r.CostUsd!.Value) + (live ?? 0), started?.IsMulti == true ? null : started?.ReviewerConfig);
     }
 }

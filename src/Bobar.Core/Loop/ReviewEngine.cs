@@ -58,6 +58,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// become the description and <paramref name="description"/> is optional extra notes. Null: uncommitted only.</param>
     /// <param name="plan">The change is a plan file (/bplan): recorded as <see cref="RunKinds.Plan"/>.</param>
     /// <param name="name">A human-readable name for the GUI (free text); null or blank: the repo's folder name.</param>
+    /// <param name="reviewer">A reviewer spec, or several separated by commas (`sol@high,ds`) to run them in parallel, one lane each (§5).</param>
     public async Task<CommandResult> StartAsync(string reviewer, string? description, string repoDir, CancellationToken ct, string? from = null, bool plan = false, string? name = null)
     {
         AppConfig config;
@@ -65,7 +66,22 @@ public sealed partial class ReviewEngine(EngineOptions options)
         catch (ConfigException ex) { return Fail(ex.Message); }
         var keys = KeysEnv.Load(Paths.KeysFile);
 
-        if (ResolveReviewer(config, reviewer, "reviewer", out var bad) is not var (shorthand, rcfg)) return Fail(bad!);
+        var specs = reviewer.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (specs.Length == 0) return Fail("No reviewer given (--reviewer).");
+        if (specs.Length > LaneIds.Max) return Fail($"At most {LaneIds.Max} reviewers run in parallel; got {specs.Length}.");
+        if (specs.Distinct(StringComparer.OrdinalIgnoreCase).Count() < specs.Length) return Fail($"A reviewer is named twice in '{reviewer}': give each once (another effort is fine, e.g. sol@low,sol@high).");
+        List<Lane>? lanes = null;
+        if (specs.Length > 1)
+        {
+            lanes = [];
+            foreach (var spec in specs)
+            {
+                if (ResolveReviewer(config, spec, "reviewer", out var badLane) is not var (sh, cfg)) return Fail(badLane!);
+                lanes.Add(new Lane { Id = LaneIds.Letter(lanes.Count), Shorthand = sh, Spec = spec, Config = cfg });
+            }
+        }
+        if (ResolveReviewer(config, specs[0], "reviewer", out var bad) is not var (shorthand, rcfg)) return Fail(bad!);
+        if (lanes is not null) shorthand = string.Join(", ", specs);
         if (from is null && string.IsNullOrWhiteSpace(description)) return Fail("The description (--desc) is empty.");
 
         string repo, baseRev, seed, tree, diff;
@@ -96,7 +112,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
                 : $"The commits from {from} to HEAD (plus the working tree) make no net change in {repo}.");
         if (from is not null) description = CommitsDescription(commits, dirty, description);
 
-        var started = new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = shorthand, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, Name = RunName(name, repo), Project = project };
+        var started = new RunStarted { T = Now, Repo = repo, Base = baseRev, Seed = seed, Commits = commits, Reviewer = shorthand, ReviewerConfig = rcfg, MaxRounds = config.MaxRounds, Kind = plan ? RunKinds.Plan : null, Name = RunName(name, repo), Project = project, Lanes = lanes };
         return await StartRepoRunAsync(config, keys, started, description!, tree, (r1, red) => RunFiles.WriteText(r1.Diff, diff, red), null, ct);
     }
 
@@ -153,6 +169,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         try { config = ConfigStore.Load(Paths); }
         catch (ConfigException ex) { return Fail(ex.Message); }
         var keys = KeysEnv.Load(Paths.KeysFile);
+        if (reviewer.Contains(',')) return Fail("An exploration takes one explorer: name a single reviewer.");
         if (ResolveReviewer(config, reviewer, "reviewer", out var bad) is not var (shorthand, rcfg)) return Fail(bad!);
         if (string.IsNullOrWhiteSpace(task)) return Fail("The task (--prompt) is empty.");
 
@@ -246,6 +263,11 @@ public sealed partial class ReviewEngine(EngineOptions options)
             Fix = SeverityCounts.Of(response.Responses.Where(x => x.Action == AuthorAction.Fix).Select(x => sevById[x.Id])),
             Rejected = response.Responses.Count(x => x.Action == AuthorAction.Reject),
             Asked = response.Responses.Count(x => x.Action == AuthorAction.Ask),
+            Lanes = !ctx.State.IsMulti ? null : ctx.State.Lanes.ToDictionary(l => l, l => new LaneTally
+            {
+                Fix = response.Responses.Count(x => x.Action == AuthorAction.Fix && LaneIds.Of(x.Id) == l),
+                Rejected = response.Responses.Count(x => x.Action == AuthorAction.Reject && LaneIds.Of(x.Id) == l),
+            }),
         });
     }
 
@@ -289,6 +311,21 @@ public sealed partial class ReviewEngine(EngineOptions options)
             var newAsks = response.Responses.Where(x => x.Action == AuthorAction.Ask && declared.GetValueOrDefault(x.Id) != AuthorAction.Ask).Select(x => x.Id).ToList();
             RecordResponse(ctx, k, response, review);
             NotifyQuestions(ctx.State, run, review.Findings.Where(f => newAsks.Contains(f.Id)).ToList());
+
+            if (ctx.State.IsMulti)
+            {
+                // Each lane follows §5 on its own; the run goes on while any lane does (and the cap allows).
+                var data = new RoundData(k, review, response);
+                var round = ctx.State.Rounds.First(r => r.Number == k);
+                var goOn = round.Lanes.Where(l => round.Reviews.TryGetValue(l, out var lr) && lr.Counts.Total > 0).Where(l =>
+                {
+                    var mine = data.ForLane(l);
+                    var userFixesOf = ctx.State.Delivered.Where(d => d.Round == k).Sum(d => d.Fix.Count(id => LaneIds.Of(id) == l));
+                    return LoopRules.LaneGoesOn(mine.Review!.Findings, mine.Response!.Responses, userFixesOf);
+                }).ToList();
+                if (goOn.Count > 0 && k < ctx.State.MaxRounds) return await ReviewRoundAsync(ctx, k + 1, ct, goOn);
+                return EndParallel(ctx, k, capHit: goOn.Count > 0);
+            }
 
             var pending = UserQuestions.Load(run, ctx.State, RunReader.LoadRounds(run, ctx.State)).Pending.Select(f => f.Id).ToList();
             var userFixes = ctx.State.Delivered.Where(d => d.Round == k).Sum(d => d.Fix.Count);
@@ -398,7 +435,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             output.Flush();
         }
 
-        long pos = 0;
+        var pos = new Dictionary<string, long>();
         while (true)
         {
             var s = RunReader.LoadState(run);
@@ -407,7 +444,10 @@ public sealed partial class ReviewEngine(EngineOptions options)
             var rs = s.Rounds.FirstOrDefault(r => r.Number == k);
             var notComing = rs is null && s.Phase == RunPhase.AwaitingDecisions;
             var over = rs?.Review is not null || s.Finished is not null || s.Rounds.Any(r => r.Number > k) || notComing;
-            pos = PrintNewFindings(run.Round(k).Findings, pos, output);
+            // A parallel review's lanes each stream to their own file.
+            IReadOnlyList<string?> lanes = s.IsMulti ? [.. rs is { Lanes.Count: > 0 } ? rs.Lanes : s.Lanes] : [null];
+            foreach (var file in lanes.Select(l => run.Round(k, l).Findings))
+                pos[file] = PrintNewFindings(file, pos.GetValueOrDefault(file), output);
             if (over)
             {
                 var why = rs?.Review is not null
@@ -562,7 +602,8 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var responses = RunReader.LoadRounds(run, s).Where(r => r.Response is not null).SelectMany(r => r.Response!.Responses).ToList();
         var v = Validation.Hindsight(text,
             responses.Where(x => x.Action == AuthorAction.Fix).Select(x => x.Id).ToHashSet(),
-            responses.Where(x => x.Action == AuthorAction.Reject).Select(x => x.Id).ToHashSet());
+            responses.Where(x => x.Action == AuthorAction.Reject).Select(x => x.Id).ToHashSet(),
+            s.IsMulti ? RatedLanes(s) : null);
         var redactor = KeysEnv.Load(Paths.KeysFile).Redactor();
         if (!v.Ok) return CliOutput.InvalidHindsight(s, redactor.Apply(v.ErrorText));
         var h = v.Value!;
@@ -570,7 +611,19 @@ public sealed partial class ReviewEngine(EngineOptions options)
         try
         {
             RunFiles.WriteJson(run.Hindsight, h, BobarJson.Indented.HindsightFile, redactor);
-            EventLog.Append(run, new HindsightSubmitted { T = Now, Usefulness = h.Usefulness, AcceptedWrongly = h.AcceptedWrongly.Count, RejectedWrongly = h.RejectedWrongly.Count }, redactor);
+            EventLog.Append(run, new HindsightSubmitted
+            {
+                T = Now,
+                Usefulness = h.Usefulness,
+                AcceptedWrongly = h.AcceptedWrongly.Count,
+                RejectedWrongly = h.RejectedWrongly.Count,
+                Lanes = h.Reviewers?.ToDictionary(x => x.Lane, x => new LaneScore
+                {
+                    Usefulness = x.Usefulness,
+                    AcceptedWrongly = h.AcceptedWrongly.Count(i => LaneIds.Of(i.Id) == x.Lane),
+                    RejectedWrongly = h.RejectedWrongly.Count(i => LaneIds.Of(i.Id) == x.Lane),
+                }),
+            }, redactor);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -578,6 +631,9 @@ public sealed partial class ReviewEngine(EngineOptions options)
         }
         return CliOutput.HindsightSaved(RunReader.LoadState(run), h);
     }
+
+    /// <summary>A parallel review's lanes the hindsight rates: those that returned at least one review.</summary>
+    internal static List<string> RatedLanes(RunState s) => s.Lanes.Where(l => s.Rounds.Any(r => r.Reviews.ContainsKey(l))).ToList();
 
     // ───────────────────────────── cancel / show / runs ─────────────────────────────
 
@@ -650,14 +706,16 @@ public sealed partial class ReviewEngine(EngineOptions options)
     // ───────────────────────────── the round ─────────────────────────────
 
     /// <summary>Review k: snapshot (k ≥ 2), prompt, reviewer call with retry/repair, ids, stop check.</summary>
-    private async Task<CommandResult> ReviewRoundAsync(Ctx ctx, int k, CancellationToken ct)
+    /// <param name="lanes">A parallel review: the lanes to call (null: round 1's, every lane). Ignored for a single reviewer.</param>
+    private async Task<CommandResult> ReviewRoundAsync(Ctx ctx, int k, CancellationToken ct, IReadOnlyList<string>? lanes = null)
     {
         var run = ctx.Run;
         var rp = run.Round(k);
         var started = ctx.State.Started!;
-        ctx.Append(new ReviewRequested { T = Now, Round = k });
+        if (started.IsMulti) lanes ??= ctx.State.Lanes;
+        else lanes = null;
+        ctx.Append(new ReviewRequested { T = Now, Round = k, Lanes = lanes?.ToList() });
 
-        string? deltaPath = null, historyPath = null;
         var earlier = Enumerable.Range(1, k - 1).Select(i => RunReader.LoadRound(run, i)).ToList();
         string diff;
         if (k >= 2)
@@ -670,45 +728,129 @@ public sealed partial class ReviewEngine(EngineOptions options)
             RunFiles.WriteText(rp.Tree, tree + "\n", ctx.Redactor);
             RunFiles.WriteText(rp.Diff, diff, ctx.Redactor);
             RunFiles.WriteText(rp.Delta, delta, ctx.Redactor);
-            RunFiles.WriteText(rp.History, Rendering.History(earlier, UserQuestions.Load(run, ctx.State, earlier).Answers), ctx.Redactor);
-            deltaPath = rp.Delta;
-            historyPath = rp.History;
         }
         else
         {
             diff = RunFiles.ReadShared(rp.Diff) ?? "";
         }
 
-        var reviewer = o.ReviewerFactory(ReviewerContextFor(started.Reviewer, started.ReviewerConfig, ctx.Config, ctx.Keys));
-        if (started.ReviewerConfig.Incremental) reviewer = new IncrementalReviewer(reviewer);
+        IReviewer Make(string? lane)
+        {
+            var shorthand = lane is null ? started.Reviewer : started.Lanes!.First(l => l.Id == lane).Shorthand;
+            var cfg = started.ConfigOf(lane);
+            var r = o.ReviewerFactory(ReviewerContextFor(shorthand, cfg, ctx.Config, ctx.Keys));
+            return cfg.Incremental ? new IncrementalReviewer(r) : r;
+        }
+        var reviewers = (lanes ?? [null!]).Select(l => (Lane: (string?)l, Reviewer: Make(l))).ToList();
         // A streaming (or incremental) reviewer reviews a copy of the round's tree, so the author can fix the real
-        // working tree while it still works. The copy is removed when the reviewer is done.
-        var streams = reviewer.StreamsFindings;
+        // working tree while it still works. One copy serves every lane; it is removed when they are all done.
+        var streams = reviewers.Any(x => x.Reviewer.StreamsFindings);
         try
         {
-            var reviewDir = started.Repo;
             if (streams)
             {
                 SweepSnapshots(run);
                 var tree = (RunFiles.ReadShared(rp.Tree) ?? "").Trim();
                 if (tree.Length == 0) throw new RunErrorException($"round-{k}/tree.txt is missing");
                 await GitCli.MaterializeAsync(started.Repo, tree, run.Snapshot, run.SnapshotIndex, ct);
-                reviewDir = run.Snapshot;
             }
-            return await ReviewInDirAsync(ctx, k, reviewer, reviewDir, diff, deltaPath, historyPath, earlier, ct);
+            string DirFor(IReviewer r) => r.StreamsFindings ? run.Snapshot : started.Repo;
+            if (lanes is null)
+            {
+                var (_, single) = reviewers[0];
+                await ReviewLaneAsync(ctx, k, null, single, DirFor(single), diff, earlier, ct);
+            }
+            else
+            {
+                // The lanes review at the same time. One that fails for good drops out; the others go on.
+                await Task.WhenAll(reviewers.Select(async x =>
+                {
+                    try { await ReviewLaneAsync(ctx, k, x.Lane, x.Reviewer, DirFor(x.Reviewer), diff, earlier, ct); }
+                    catch (Exception ex) when (!ct.IsCancellationRequested && ex is ReviewerException or RunErrorException)
+                    {
+                        ctx.Append(new ReviewerDropped { T = Now, Round = k, Lane = x.Lane!, Reason = ex is ReviewerException ? $"reviewer failed: {ex.Message}" : ex.Message });
+                    }
+                }));
+            }
         }
         finally
         {
             if (streams) RunFiles.TryDeleteDir(run.Snapshot);
         }
+
+        if (lanes is null) return AfterSingleReview(ctx, k);
+        var rs = ctx.State.Rounds.First(r => r.Number == k);
+        if (rs.Review is null)
+            throw new RunErrorException($"every reviewer failed in round {k}: " + string.Join("; ", rs.Dropped.Select(d => $"{started.LaneLabel(d.Lane)}: {d.Reason}")));
+        if (rs.Review.Counts.Total > 0)
+            return WithAnswers(ctx, k, CliOutput.Findings(ctx.State, RunReader.LoadRound(run, k).Review!), inLoop: true);
+        // No lane found anything this round, so none goes on.
+        return EndParallel(ctx, k, capHit: false);
     }
 
-    private async Task<CommandResult> ReviewInDirAsync(Ctx ctx, int k, IReviewer reviewer, string reviewDir, string diff, string? deltaPath, string? historyPath,
-        List<RoundData> earlier, CancellationToken ct)
+    /// <summary>A single reviewer's stop check after review k (§5's "after review" row).</summary>
+    private CommandResult AfterSingleReview(Ctx ctx, int k)
     {
         var run = ctx.Run;
-        var rp = run.Round(k);
+        var review = RunReader.LoadRound(run, k).Review!;
+        var pending = review.Findings.Count > 0 ? [] : UserQuestions.Load(run, ctx.State, RunReader.LoadRounds(run, ctx.State)).Pending.Select(f => f.Id).ToList();
+        switch (LoopRules.AfterReview(review.Findings.Count, pending.Count))
+        {
+            case AfterReview.DoneClean:
+                ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Clean, Message = $"no findings in round {k}" });
+                return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
+            case AfterReview.AwaitQuestions:
+                ctx.Append(new AwaitingDecisions { T = Now, Round = k, Reason = AwaitReason.Questions, Ids = pending, Asked = pending });
+                if (ctx.Config.OpenGuiOnDecisions) TryLaunchGui(run);
+                return WithAnswers(ctx, k, CliOutput.Awaiting(ctx.State, decisionsWritten: false), inLoop: false);
+            default:
+                return WithAnswers(ctx, k, CliOutput.Findings(ctx.State, review), inLoop: true);
+        }
+    }
+
+    /// <summary>A parallel review ends after round k: no lane goes on, or <paramref name="capHit"/> (some would, but k is the cap).</summary>
+    private CommandResult EndParallel(Ctx ctx, int k, bool capHit)
+    {
+        var run = ctx.Run;
+        var rounds = RunReader.LoadRounds(run, ctx.State);
+        var pending = UserQuestions.Load(run, ctx.State, rounds).Pending.Select(f => f.Id).ToList();
+        var unresolved = LoopRules.Unresolved(ctx.State, rounds);
+        var (end, reason) = LoopRules.EndParallel(capHit, unresolved.Count, pending.Count, LoopRules.AllClean(ctx.State));
+        switch (end)
+        {
+            case ParallelEnd.AwaitDecisions:
+                ctx.Append(new AwaitingDecisions { T = Now, Round = k, Reason = reason!.Value, Ids = [.. unresolved, .. pending], Asked = pending });
+                if (ctx.Config.OpenGuiOnDecisions) TryLaunchGui(run);
+                return WithAnswers(ctx, k, CliOutput.Awaiting(ctx.State, decisionsWritten: false), inLoop: false);
+            case ParallelEnd.DoneCap:
+                ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Cap, Message = "round cap reached; the last fixes were not re-reviewed" });
+                break;
+            case ParallelEnd.DoneClean:
+                ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Clean, Message = $"every reviewer came back clean (round {k})" });
+                break;
+            default:
+                ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Decided, Message = "the author handed the last findings to the user, who decided them" });
+                break;
+        }
+        return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
+    }
+
+    /// <summary>One reviewer's review k (a parallel review's lane, or the single reviewer): prompt, call with retry and repair, review.json and review_received.</summary>
+    /// <param name="earlierAll">Rounds 1..k−1, every lane's; the lane sees only its own part.</param>
+    private async Task ReviewLaneAsync(Ctx ctx, int k, string? lane, IReviewer reviewer, string reviewDir, string diff, List<RoundData> earlierAll, CancellationToken ct)
+    {
+        var run = ctx.Run;
+        var rp = run.Round(k, lane);
         var started = ctx.State.Started!;
+        var cfg = started.ConfigOf(lane);
+        var earlier = earlierAll.Select(r => r.ForLane(lane)).ToList();
+        string? deltaPath = null, historyPath = null;
+        if (k >= 2)
+        {
+            RunFiles.WriteText(rp.History, Rendering.History(earlier, UserQuestions.Load(run, ctx.State, earlierAll).Answers), ctx.Redactor);
+            deltaPath = rp.Delta;
+            historyPath = rp.History;
+        }
         var streams = reviewer.StreamsFindings;
         var rejectedLast = k >= 2
             ? earlier[^1].Response?.Responses.Where(x => x.Action == AuthorAction.Reject).Select(x => x.Id).ToList() ?? []
@@ -716,7 +858,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         // An incremental reviewer returns plain findings JSON per batch (IncrementalReviewer does the streaming).
         var incremental = reviewer is IncrementalReviewer;
         var style = streams && !incremental ? PromptBuilder.OutputStyle.Tool
-            : started.ReviewerConfig.Kind == ReviewerKinds.Claude ? PromptBuilder.OutputStyle.Structured
+            : cfg.Kind == ReviewerKinds.Claude ? PromptBuilder.OutputStyle.Structured
             : PromptBuilder.OutputStyle.Json;
         var explore = ctx.Exploration;
         var batches = incremental ? PromptBuilder.IncrementalOutput(explore is not null) : "";
@@ -724,11 +866,11 @@ public sealed partial class ReviewEngine(EngineOptions options)
             ? PromptBuilder.Explore(reviewDir, RunFiles.ReadShared(run.Desc) ?? "", ex.Lines, style, ctx.Config.ReviewerInstructions)
             : PromptBuilder.Build(new PromptBuilder.Inputs(k, reviewDir, RunFiles.ReadShared(run.Desc) ?? "", rp.Diff, deltaPath, historyPath, rejectedLast,
                 style, started.Commits.Count > 0, ctx.Config.ReviewerInstructions))) + batches;
-        var idPrefix = explore is null ? $"R{k}" : "E";
+        var idPrefix = explore is null ? LaneIds.Prefix(k, lane) : "E";
         // Round k ≥ 2 continues the reviewer's previous session, so it doesn't explore the repo again.
-        var resumeId = k >= 2 ? ctx.State.Rounds.FirstOrDefault(r => r.Number == k - 1)?.Review?.SessionId : null;
+        var resumeId = k >= 2 ? ctx.State.Rounds.FirstOrDefault(r => r.Number == k - 1)?.ReviewOf(lane)?.SessionId : null;
         var prompt = resumeId is null ? FreshPrompt() : PromptBuilder.Resume(k, rp.Diff, deltaPath!, historyPath!, earlier[^1], rejectedLast, style, ctx.Config.ReviewerInstructions,
-            UserQuestions.Load(run, ctx.State, earlier).Answers) + batches;
+            UserQuestions.Load(run, ctx.State, earlierAll).Answers) + batches;
         RunFiles.WriteText(rp.Prompt, prompt, ctx.Redactor);
 
         // An exploration's previousId names one of the past rejections listed in its prompt.
@@ -742,7 +884,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             Prompt = prompt,
             RepoDir = reviewDir,
             RunDir = run.Dir,
-            RoundDir = rp.Dir,
+            RoundDir = rp.LaneDir,
             RawLog = rawLog.Write,
             PriorRounds = earlier,
             DiffText = diff,
@@ -784,7 +926,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var (res, raw, usage, searches, duration, repaired) = await CallChecked(ctx, null, call, rp.Prompt, FreshPrompt,
             (c, t) => reviewer.RunAsync(Prepare(c, c.ResumeSessionId is null), t), Check,
             (prev, error, t) => reviewer.RepairAsync(prev with { Call = Prepare(prev.Call, fresh: false) },
-                stream is null ? PromptBuilder.Repair(error) : PromptBuilder.RepairStreaming(error), t), timeout, ct);
+                stream is null ? PromptBuilder.Repair(error) : PromptBuilder.RepairStreaming(error), t), timeout, ct, lane);
         var (origins, withdrawn) = LoopRules.Classify(raw.Select(f => f.PreviousId).ToList(), rejectedLast);
         var review = new ReviewFile
         {
@@ -813,6 +955,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         {
             T = Now,
             Round = k,
+            Lane = lane,
             Counts = SeverityCounts.Of(review.Findings.Select(f => f.Severity)),
             Maintained = origins.Count(x => x == FindingOrigin.Maintained),
             New = origins.Count(x => x == FindingOrigin.New),
@@ -821,29 +964,15 @@ public sealed partial class ReviewEngine(EngineOptions options)
             Findings = review.Findings.Select(f => new FindingBrief { Id = f.Id, Severity = f.Severity, Origin = f.Origin }).ToList(),
             DurationMs = (long)(duration > TimeSpan.Zero ? duration : sw.Elapsed).TotalMilliseconds,
             Usage = usage,
-            CostUsd = Pricing.Cost(started.ReviewerConfig, models, usage, ctx.Config.Prices, searches, ctx.Config.WebSearch.PricePerCall),
+            CostUsd = Pricing.Cost(cfg, models, usage, ctx.Config.Prices, searches, ctx.Config.WebSearch.PricePerCall),
             WebSearches = searches,
-            RequestedModel = string.IsNullOrEmpty(res.RequestedModel) ? started.ReviewerConfig.Model : res.RequestedModel,
+            RequestedModel = string.IsNullOrEmpty(res.RequestedModel) ? cfg.Model : res.RequestedModel,
             ResolvedModels = res.ResolvedModels,
-            RequestedReasoning = res.RequestedReasoning ?? started.ReviewerConfig.Reasoning,
+            RequestedReasoning = res.RequestedReasoning ?? cfg.Reasoning,
             EffectiveReasoning = res.EffectiveReasoning,
             Repaired = repaired,
             SessionId = res.SessionId,
         });
-
-        var pending = review.Findings.Count > 0 ? [] : UserQuestions.Load(run, ctx.State, RunReader.LoadRounds(run, ctx.State)).Pending.Select(f => f.Id).ToList();
-        switch (LoopRules.AfterReview(review.Findings.Count, pending.Count))
-        {
-            case AfterReview.DoneClean:
-                ctx.Append(new RunFinished { T = Now, Outcome = Outcome.Clean, Message = $"no findings in round {k}" });
-                return WithAnswers(ctx, k, CliOutput.Finished(ctx.State), inLoop: false);
-            case AfterReview.AwaitQuestions:
-                ctx.Append(new AwaitingDecisions { T = Now, Round = k, Reason = AwaitReason.Questions, Ids = pending, Asked = pending });
-                if (ctx.Config.OpenGuiOnDecisions) TryLaunchGui(run);
-                return WithAnswers(ctx, k, CliOutput.Awaiting(ctx.State, decisionsWritten: false), inLoop: false);
-            default:
-                return WithAnswers(ctx, k, CliOutput.Findings(ctx.State, review), inLoop: true);
-        }
     }
 
     private sealed record Checked<T>(ReviewerResult Res, T Value, TokenUsage Usage, int Searches, TimeSpan Duration, bool Repaired);
@@ -854,7 +983,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// <param name="discusser">In a discussion: whose call it is (its events are then discusser_*).</param>
     private async Task<Checked<T>> CallChecked<T>(Ctx ctx, string? discusser, ReviewerCall call, string promptPath, Func<string> freshPrompt,
         Func<ReviewerCall, CancellationToken, Task<ReviewerResult>> attempt, Func<ReviewerResult, Validated<T>> check,
-        Func<ReviewerResult, string, CancellationToken, Task<ReviewerResult>> repair, TimeSpan timeout, CancellationToken ct)
+        Func<ReviewerResult, string, CancellationToken, Task<ReviewerResult>> repair, TimeSpan timeout, CancellationToken ct, string? lane = null)
     {
         var k = call.Round;
         var usage = new TokenUsage();
@@ -864,7 +993,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         var first = Stopwatch.StartNew();
         try
         {
-            res = await CallWithRetry(ctx, k, t => attempt(call, t), timeout, ct, discusser);
+            res = await CallWithRetry(ctx, k, t => attempt(call, t), timeout, ct, discusser, lane);
         }
         catch (ReviewerException ex) when (call.ResumeSessionId is not null && !ex.TimedOut && !ex.Final)
         {
@@ -874,11 +1003,11 @@ public sealed partial class ReviewEngine(EngineOptions options)
             searches += ex.WebSearches;
             duration += first.Elapsed;
             ctx.Append(discusser is null
-                ? new ReviewerRetry { T = Now, Round = k, Reason = ex.Message, Fresh = true }
+                ? new ReviewerRetry { T = Now, Round = k, Lane = lane, Reason = ex.Message, Fresh = true }
                 : new DiscusserRetry { T = Now, Round = k, Discusser = discusser, Reason = ex.Message, Fresh = true });
             call = call with { Prompt = freshPrompt(), ResumeSessionId = null };
             RunFiles.WriteText(promptPath, call.Prompt, ctx.Redactor);
-            res = await CallWithRetry(ctx, k, t => attempt(call, t), timeout, ct, discusser);
+            res = await CallWithRetry(ctx, k, t => attempt(call, t), timeout, ct, discusser, lane);
         }
         usage += res.Usage;
         searches += res.WebSearches;
@@ -888,9 +1017,9 @@ public sealed partial class ReviewEngine(EngineOptions options)
         if (!v.Ok)
         {
             ctx.Append(discusser is null
-                ? new ReviewerRepair { T = Now, Round = k, Error = v.ErrorText }
+                ? new ReviewerRepair { T = Now, Round = k, Lane = lane, Error = v.ErrorText }
                 : new DiscusserRepair { T = Now, Round = k, Discusser = discusser, Error = v.ErrorText });
-            res = await CallWithRetry(ctx, k, t => repair(res, v.ErrorText, t), timeout, ct, discusser);
+            res = await CallWithRetry(ctx, k, t => repair(res, v.ErrorText, t), timeout, ct, discusser, lane);
             usage += res.Usage;
             searches += res.WebSearches;
             duration += res.Duration;
@@ -903,7 +1032,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
 
     /// <summary>One reviewer call with the timeout and the single transient retry (§9).</summary>
     /// <param name="discusser">In a discussion: whose call it is (the retry is then a discusser_retry).</param>
-    private async Task<ReviewerResult> CallWithRetry(Ctx ctx, int k, Func<CancellationToken, Task<ReviewerResult>> call, TimeSpan timeout, CancellationToken ct, string? discusser = null)
+    private async Task<ReviewerResult> CallWithRetry(Ctx ctx, int k, Func<CancellationToken, Task<ReviewerResult>> call, TimeSpan timeout, CancellationToken ct, string? discusser = null, string? lane = null)
     {
         try
         {
@@ -916,7 +1045,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
             if (delay < TimeSpan.Zero) delay = TimeSpan.Zero;
             var seconds = (int)Math.Ceiling(delay.TotalSeconds);
             ctx.Append(discusser is null
-                ? new ReviewerRetry { T = Now, Round = k, Reason = ex.Message, DelaySeconds = seconds }
+                ? new ReviewerRetry { T = Now, Round = k, Lane = lane, Reason = ex.Message, DelaySeconds = seconds }
                 : new DiscusserRetry { T = Now, Round = k, Discusser = discusser, Reason = ex.Message, DelaySeconds = seconds });
             await o.Delay(delay, ct);
             try

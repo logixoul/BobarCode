@@ -81,6 +81,87 @@
         </StackPanel>
       </ScrollViewer>
     </TabItem>
+    <TabItem Header="Leaderboard">
+      <ScrollViewer>
+        <StackPanel Spacing="14" Margin="0,8,10,8" DataContext="{Binding Leaderboard}" x:DataType="vm:LeaderboardViewModel">
+          <TextBlock Classes="dim" TextWrapping="Wrap"
+                     Text="Reviewers compared head to head in parallel runs (same change, same author), so how hard the change was cancels out. A reviewer is its provider, model, effort, service tier and incremental mode, whatever shorthand names it. Strength comes from the author's per-reviewer ratings; time and cost from what each lane took. Per axis, one score per reviewer is fitted to all the differences, so reviewers that never met still compare through common opponents. A reviewer is clearly better than another when its score is more than two standard errors better: that gives a partial order, shown as tiers (tier 1: no one is clearly better)." />
+          <TextBlock Classes="dim" Text="No rated parallel runs yet. Run a review with several reviewers (e.g. --reviewer ds,sol) and send its hindsight." IsVisible="{Binding !HasData}" TextWrapping="Wrap" />
+          <StackPanel Spacing="14" IsVisible="{Binding HasData}">
+            <TextBlock Classes="dim" Text="{Binding Summary}" />
+
+            <StackPanel Spacing="6">
+              <TextBlock Text="Pareto layers" FontWeight="SemiBold" FontSize="15" />
+              <TextBlock Classes="dim" TextWrapping="Wrap"
+                         Text="All three axes at once: layer 1 holds the reviewers no other beats on strength, time and cost together (at least as good on all three and better on one), layer 2 those beaten only by layer 1, and so on." />
+              <ItemsControl ItemsSource="{Binding Pareto}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ParetoLayerViewModel">
+                    <Grid ColumnDefinitions="28,*" Margin="0,2">
+                      <TextBlock Classes="dim" FontWeight="SemiBold" Text="{Binding Layer}" />
+                      <ItemsControl Grid.Column="1" ItemsSource="{Binding Reviewers}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Border Classes="chip" Margin="0,0,6,4"><TextBlock Text="{Binding}" /></Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="dim" Text="No reviewer has all three axes yet." IsVisible="{Binding !HasPareto}" />
+              <TextBlock Classes="dim" Text="{Binding Incomplete}" TextWrapping="Wrap" IsVisible="{Binding HasIncomplete}" />
+            </StackPanel>
+
+            <ItemsControl ItemsSource="{Binding Axes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LeaderboardAxisViewModel">
+                  <StackPanel Spacing="6" Margin="0,0,0,14">
+                    <WrapPanel>
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" Margin="0,0,10,0" />
+                      <TextBlock Classes="dim" Text="{Binding Hint}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                    <TextBlock Classes="dim" Text="No comparisons on this axis yet." IsVisible="{Binding IsEmpty}" />
+                    <Border BorderBrush="{DynamicResource TableBorder}" BorderThickness="1" CornerRadius="6" ClipToBounds="True" IsVisible="{Binding HasEntries}">
+                      <StackPanel>
+                        <Border Background="{DynamicResource TableHeaderBg}" Padding="12,0" Height="30">
+                          <Grid Classes="cols" ColumnDefinitions="44,2*,120,48,3*,70">
+                            <TextBlock Classes="th" Text="Tier" />
+                            <TextBlock Classes="th" Grid.Column="1" Text="Reviewer" />
+                            <TextBlock Classes="th" Grid.Column="2" Text="Score" HorizontalAlignment="Right" Margin="0,0,12,0" />
+                            <TextBlock Classes="th" Grid.Column="3" Text="Runs" HorizontalAlignment="Right" Margin="0,0,12,0" />
+                            <TextBlock Classes="th" Grid.Column="4" Text="Clearly better than" />
+                            <TextBlock Classes="th" Grid.Column="5" Text="" />
+                          </Grid>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding Entries}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LeaderboardEntryViewModel">
+                              <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource RowBorder}" Padding="12,6" MinHeight="32">
+                                <Grid Classes="cols" ColumnDefinitions="44,2*,120,48,3*,70">
+                                  <TextBlock FontWeight="SemiBold" Text="{Binding Tier}" />
+                                  <TextBlock Grid.Column="1" Text="{Binding Reviewer}" TextWrapping="Wrap" Margin="0,0,8,0" />
+                                  <TextBlock Grid.Column="2" Classes="num" Text="{Binding Score}" Margin="0,0,12,0" />
+                                  <TextBlock Grid.Column="3" Classes="num" Text="{Binding Runs}" Margin="0,0,12,0" />
+                                  <TextBlock Grid.Column="4" Classes="dim" Text="{Binding Beats}" TextWrapping="Wrap" />
+                                  <TextBlock Grid.Column="5" Classes="dim" Text="{Binding Group}" />
+                                </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
     <TabItem Header="Notes">
       <ScrollViewer>
         <StackPanel Spacing="10" Margin="0,8,10,8">

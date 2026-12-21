@@ -165,7 +165,8 @@ public static class Validation
     /// The author's hindsight: usefulness 1..10; acceptedWrongly ids are ones the author answered "fix",
     /// rejectedWrongly ids ones it answered "reject" (any round); each with a why; notes non-empty.
     /// </summary>
-    public static Validated<HindsightFile> Hindsight(string text, IReadOnlySet<string> fixedIds, IReadOnlySet<string> rejectedIds)
+    /// <param name="lanes">A parallel review: the lanes to rate (those that returned a review), each once in `reviewers`.</param>
+    public static Validated<HindsightFile> Hindsight(string text, IReadOnlySet<string> fixedIds, IReadOnlySet<string> rejectedIds, IReadOnlyList<string>? lanes = null)
     {
         if (Parse(text, out var err) is not JsonObject root)
             return new(null, [err ?? "expected {\"usefulness\", \"acceptedWrongly\", \"rejectedWrongly\", \"notes\"}"]);
@@ -207,8 +208,35 @@ public static class Validation
         var rejected = Items("rejectedWrongly", rejectedIds, "reject");
         var notes = Str(root, "notes")?.Trim() ?? "";
         if (notes.Length == 0) errors.Add("notes must be a non-empty string (Markdown)");
+        List<LaneHindsight>? reviewers = null;
+        if (lanes is { Count: > 0 })
+        {
+            reviewers = [];
+            var want = string.Join(", ", lanes.Select(l => $"\"{l}\""));
+            if (root["reviewers"] is not JsonArray ra) errors.Add($"reviewers must be an array with one {{\"lane\", \"usefulness\", \"reason\"}} per reviewer ({want})");
+            else
+            {
+                for (var i = 0; i < ra.Count; i++)
+                {
+                    var at = $"reviewers[{i}]";
+                    if (ra[i] is not JsonObject o) { errors.Add($"{at} is not an object"); continue; }
+                    var lane = Str(o, "lane")?.Trim() ?? "";
+                    if (!lanes.Contains(lane)) { errors.Add($"{at}.lane must be one of {want} (got {Show(o["lane"])})"); continue; }
+                    if (reviewers.Any(x => x.Lane == lane)) { errors.Add($"reviewer \"{lane}\" is rated more than once"); continue; }
+                    var lu = 0;
+                    if (o["usefulness"] is JsonValue luv && luv.TryGetValue<int>(out var lv) && lv is >= State.Hindsight.Min and <= State.Hindsight.Max) lu = lv;
+                    else errors.Add($"{at}.usefulness must be a whole number from {State.Hindsight.Min} to {State.Hindsight.Max} (got {Show(o["usefulness"])})");
+                    var reason = Str(o, "reason")?.Trim() ?? "";
+                    if (reason.Length == 0) errors.Add($"{at} (\"{lane}\"): reason is missing");
+                    reviewers.Add(new LaneHindsight { Lane = lane, Usefulness = lu, Reason = reason });
+                }
+                var missing = lanes.Where(l => reviewers.All(x => x.Lane != l)).ToList();
+                if (missing.Count > 0) errors.Add($"reviewers must rate every reviewer that returned a review; missing: {string.Join(", ", missing.Select(l => $"\"{l}\""))}");
+                reviewers = [.. lanes.Select(l => reviewers.FirstOrDefault(x => x.Lane == l)).OfType<LaneHindsight>()];
+            }
+        }
         if (errors.Count > 0) return new(null, errors);
-        return new(new HindsightFile { Usefulness = usefulness, AcceptedWrongly = accepted, RejectedWrongly = rejected, Notes = notes }, errors);
+        return new(new HindsightFile { Usefulness = usefulness, AcceptedWrongly = accepted, RejectedWrongly = rejected, Notes = notes, Reviewers = reviewers }, errors);
     }
 
     // ───────────── Discussions (§8b) ─────────────
@@ -359,28 +387,34 @@ public static class Validation
     private static string Show(JsonNode? n) => n is null ? "nothing" : n.ToJsonString();
 }
 
-/// <summary>Orders "R2.10" after "R2.9" (and "E.10" after "E.9", "P10" after "P9").</summary>
+/// <summary>Orders "R2.10" after "R2.9" (and "E.10" after "E.9", "P10" after "P9"); a parallel review's "R2a.3" by round, lane, number.</summary>
 public sealed class IdComparer : IComparer<string>
 {
     public static readonly IdComparer Instance = new();
 
     public int Compare(string? x, string? y)
     {
-        var (xr, xn) = Parse(x);
-        var (yr, yn) = Parse(y);
+        var (xr, xl, xn) = Parse(x);
+        var (yr, yl, yn) = Parse(y);
         var c = xr.CompareTo(yr);
+        if (c != 0) return c;
+        c = string.CompareOrdinal(xl, yl);
         if (c != 0) return c;
         c = xn.CompareTo(yn);
         return c != 0 ? c : string.CompareOrdinal(x, y);
     }
 
-    private static (int, int) Parse(string? id)
+    private static (int, string, int) Parse(string? id)
     {
-        if (id is null || id.Length < 2 || !char.IsAsciiLetterUpper(id[0])) return (int.MaxValue, int.MaxValue);
+        const int Bad = int.MaxValue;
+        if (id is null || id.Length < 2 || !char.IsAsciiLetterUpper(id[0])) return (Bad, "", Bad);
         var dot = id.IndexOf('.');
         // "P3": a number with no round; "E.3": an exploration's, no round either.
-        if (dot < 0) return int.TryParse(id[1..], out var p) ? (0, p) : (int.MaxValue, int.MaxValue);
-        if (dot == 1) return int.TryParse(id[2..], out var e) ? (0, e) : (int.MaxValue, int.MaxValue);
-        return (int.TryParse(id[1..dot], out var r) ? r : int.MaxValue, int.TryParse(id[(dot + 1)..], out var n) ? n : int.MaxValue);
+        if (dot < 0) return int.TryParse(id[1..], out var p) ? (0, "", p) : (Bad, "", Bad);
+        if (dot == 1) return int.TryParse(id[2..], out var e) ? (0, "", e) : (Bad, "", Bad);
+        var head = id[1..dot];
+        var digits = head.Length - head.TrimStart("0123456789".ToCharArray()).Length;
+        var round = digits > 0 && int.TryParse(head[..digits], out var r) ? r : Bad;
+        return (round, head[digits..], int.TryParse(id[(dot + 1)..], out var n) ? n : Bad);
     }
 }

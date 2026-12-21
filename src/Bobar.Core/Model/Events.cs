@@ -9,6 +9,7 @@ namespace Bobar.Core.Model;
 [JsonDerivedType(typeof(ReviewerRetry), "reviewer_retry")]
 [JsonDerivedType(typeof(ReviewerRepair), "reviewer_repair")]
 [JsonDerivedType(typeof(ReviewReceived), "review_received")]
+[JsonDerivedType(typeof(ReviewerDropped), "reviewer_dropped")]
 [JsonDerivedType(typeof(AuthorResponded), "author_responded")]
 [JsonDerivedType(typeof(AwaitingDecisions), "awaiting_decisions")]
 [JsonDerivedType(typeof(DecisionsSubmitted), "decisions_submitted")]
@@ -51,6 +52,28 @@ public sealed record RunStarted : RunEvent
     public List<Discusser> Discussers { get; init; } = [];
     /// <summary>A discussion only: the images attached to the question, as file names in the run's attachments dir.</summary>
     public List<string> Images { get; init; } = [];
+    /// <summary>A review with several reviewers in parallel (`--reviewer a,b`): one lane each, ids "a", "b"…, in the order given.
+    /// Null for a single reviewer. Reviewer is then their specs joined with ", ", and ReviewerConfig is lane a's.</summary>
+    public List<Lane>? Lanes { get; init; }
+
+    /// <summary>Several reviewers in parallel (§5a lanes).</summary>
+    [JsonIgnore] public bool IsMulti => Lanes is { Count: > 0 };
+
+    /// <summary>The config of a lane's reviewer (null lane: the run's single reviewer).</summary>
+    public ReviewerConfig ConfigOf(string? lane) => lane is not null && Lanes?.FirstOrDefault(l => l.Id == lane) is { } l ? l.Config : ReviewerConfig;
+
+    /// <summary>"a · sol@high", or the single reviewer's shorthand.</summary>
+    public string LaneLabel(string? lane) => lane is not null && Lanes?.FirstOrDefault(l => l.Id == lane) is { } l ? $"{l.Id} · {l.Spec}" : Reviewer;
+}
+
+/// <summary>One reviewer of a parallel review: its lane id ("a", "b"…), its spec as given (`sol@high`) and its resolved config.</summary>
+public sealed record Lane
+{
+    public string Id { get; init; } = "";
+    public string Shorthand { get; init; } = "";
+    /// <summary>As passed to --reviewer, e.g. `sol@high`.</summary>
+    public string Spec { get; init; } = "";
+    public ReviewerConfig Config { get; init; } = new();
 }
 
 public sealed record Discusser
@@ -80,11 +103,15 @@ public sealed record CommitInfo
 public sealed record ReviewRequested : RunEvent
 {
     public int Round { get; init; }
+    /// <summary>A parallel review: the lanes called this round (those still in the loop). Null for a single reviewer.</summary>
+    public List<string>? Lanes { get; init; }
 }
 
 public sealed record ReviewerRetry : RunEvent
 {
     public int Round { get; init; }
+    /// <summary>A parallel review's lane; null for a single reviewer.</summary>
+    public string? Lane { get; init; }
     public string Reason { get; init; } = "";
     public int DelaySeconds { get; init; }
     /// <summary>The previous round's session couldn't be resumed; the call is redone in a fresh session with the full prompt.</summary>
@@ -95,12 +122,15 @@ public sealed record ReviewerRetry : RunEvent
 public sealed record ReviewerRepair : RunEvent
 {
     public int Round { get; init; }
+    public string? Lane { get; init; }
     public string Error { get; init; } = "";
 }
 
 public sealed record ReviewReceived : RunEvent
 {
     public int Round { get; init; }
+    /// <summary>A parallel review's lane; null for a single reviewer.</summary>
+    public string? Lane { get; init; }
     public SeverityCounts Counts { get; init; } = new();
     public int Maintained { get; init; }
     public int New { get; init; }
@@ -122,6 +152,15 @@ public sealed record ReviewReceived : RunEvent
     public int WebSearches { get; init; }
 }
 
+/// <summary>A parallel review's reviewer failed for good this round (after the retry and the repair turn): its lane leaves the loop.
+/// The run goes on with the others; only when every lane of a round fails does it end as an error.</summary>
+public sealed record ReviewerDropped : RunEvent
+{
+    public int Round { get; init; }
+    public string Lane { get; init; } = "";
+    public string Reason { get; init; } = "";
+}
+
 public sealed record FindingBrief
 {
     public string Id { get; init; } = "";
@@ -136,6 +175,14 @@ public sealed record AuthorResponded : RunEvent
     public int Rejected { get; init; }
     /// <summary>Findings the author handed to the user (`ask`).</summary>
     public int Asked { get; init; }
+    /// <summary>A parallel review: the fix and reject counts per lane. Null for a single reviewer.</summary>
+    public Dictionary<string, LaneTally>? Lanes { get; init; }
+}
+
+public sealed record LaneTally
+{
+    public int Fix { get; init; }
+    public int Rejected { get; init; }
 }
 
 public sealed record AwaitingDecisions : RunEvent
@@ -174,6 +221,15 @@ public sealed record RunFinished : RunEvent
 
 /// <summary>After the run ended: the author's hindsight (hindsight.json). A later one replaces an earlier one.</summary>
 public sealed record HindsightSubmitted : RunEvent
+{
+    public int Usefulness { get; init; }
+    public int AcceptedWrongly { get; init; }
+    public int RejectedWrongly { get; init; }
+    /// <summary>A parallel review: each rated lane's usefulness (as if it had been the only reviewer) and its regret counts.</summary>
+    public Dictionary<string, LaneScore>? Lanes { get; init; }
+}
+
+public sealed record LaneScore
 {
     public int Usefulness { get; init; }
     public int AcceptedWrongly { get; init; }

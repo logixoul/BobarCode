@@ -78,6 +78,9 @@ public sealed class RunPaths(string runId, string dir, string snapshotsDir)
     public string Snapshot => Path.Combine(snapshotsDir, RunId);
     public string SnapshotIndex => Path.Combine(snapshotsDir, RunId + ".index");
     public RoundPaths Round(int k) => new(k, Path.Combine(Dir, $"round-{k}"));
+    /// <summary>Round k's files with a parallel review's lane: its reviewer's own files in round-k/&lt;lane&gt;/, the shared ones (tree, diffs,
+    /// verdicts, response) in round-k/. A null lane is <see cref="Round(int)"/>.</summary>
+    public RoundPaths Round(int k, string? lane) => new(k, Path.Combine(Dir, $"round-{k}"), lane);
 
     // ── Discussions (§8b) ──
     /// <summary>The discussion's question, as the author wrote it.</summary>
@@ -136,19 +139,23 @@ public sealed class DiscusserPaths(string dir)
     public string Solution => Path.Combine(Dir, "solution.md");
 }
 
-public sealed class RoundPaths(int round, string dir)
+public sealed class RoundPaths(int round, string dir, string? lane = null)
 {
     public int Number { get; } = round;
     public string Dir { get; } = dir;
+    /// <summary>A parallel review's lane ("a", "b"…); null for a single reviewer.</summary>
+    public string? Lane { get; } = lane;
+    /// <summary>Where the reviewer's own files go: round-k/&lt;lane&gt;/ in a parallel review, else round-k/.</summary>
+    public string LaneDir => Lane is null ? Dir : Path.Combine(Dir, Lane);
     public string Tree => Path.Combine(Dir, "tree.txt");
     public string Diff => Path.Combine(Dir, "diff.patch");
     public string Delta => Path.Combine(Dir, "delta.patch");
-    public string History => Path.Combine(Dir, "history.md");
-    public string Prompt => Path.Combine(Dir, "prompt.md");
-    public string ReviewerLog => Path.Combine(Dir, "reviewer.jsonl");
-    public string Review => Path.Combine(Dir, "review.json");
+    public string History => Path.Combine(LaneDir, "history.md");
+    public string Prompt => Path.Combine(LaneDir, "prompt.md");
+    public string ReviewerLog => Path.Combine(LaneDir, "reviewer.jsonl");
+    public string Review => Path.Combine(LaneDir, "review.json");
     /// <summary>Streamed findings as the reviewer reports them, one JSON object per line ({"id", ...finding}).</summary>
-    public string Findings => Path.Combine(Dir, "findings.jsonl");
+    public string Findings => Path.Combine(LaneDir, "findings.jsonl");
     /// <summary>The author's verdicts declared before its response (`review verdicts`), one line per call ({"t", "fix": [...], "reject": [...]}).</summary>
     public string Verdicts => Path.Combine(Dir, "verdicts.jsonl");
     public string Response => Path.Combine(Dir, "response.json");

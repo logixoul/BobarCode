@@ -21,8 +21,21 @@ public sealed record LiveRound(int Number, IReadOnlyList<StoredFinding> Streamed
         var rp = run.Round(r.Number);
         var rejected = rounds.FirstOrDefault(d => d.Number == r.Number - 1)?.Response?.Responses
             .Where(x => x.Action == AuthorAction.Reject).Select(x => x.Id).ToHashSet() ?? [];
-        var streamed = ParseStreamed(RunFiles.ReadShared(rp.Findings), rejected, out var restartAt);
-        return new LiveRound(r.Number, streamed, ParseVerdicts(RunFiles.ReadShared(rp.Verdicts), restartAt));
+        if (!s.IsMulti)
+        {
+            var streamed = ParseStreamed(RunFiles.ReadShared(rp.Findings), rejected, out var restartAt);
+            return new LiveRound(r.Number, streamed, ParseVerdicts(RunFiles.ReadShared(rp.Verdicts), restartAt));
+        }
+        // A parallel review: each lane's review once it is in, else what it has streamed so far. A lane's restart drops
+        // only its own findings, so verdicts are kept whatever their time (they are display only).
+        var all = new List<StoredFinding>();
+        var done = rounds.FirstOrDefault(d => d.Number == r.Number)?.Review;
+        foreach (var lane in r.Lanes)
+        {
+            if (r.Reviews.ContainsKey(lane) && done is not null) all.AddRange(done.Findings.Where(f => LaneIds.Of(f.Id) == lane));
+            else all.AddRange(ParseStreamed(RunFiles.ReadShared(run.Round(r.Number, lane).Findings), rejected, out _));
+        }
+        return new LiveRound(r.Number, all, ParseVerdicts(RunFiles.ReadShared(rp.Verdicts), null));
     }
 
     /// <summary>
