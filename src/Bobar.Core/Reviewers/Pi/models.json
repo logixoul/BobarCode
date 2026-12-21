@@ -42,7 +42,7 @@
         "supportsUsageInStreaming": true,
         "maxTokensField": "max_tokens",
         "thinkingFormat": "openai",
-        "sendSessionAffinityHeaders": false,
+        "sendSessionAffinityHeaders": true,
         "supportsLongCacheRetention": false
       },
       "models": [
