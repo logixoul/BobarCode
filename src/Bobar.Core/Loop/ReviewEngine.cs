@@ -179,7 +179,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         {
             repo = await GitCli.TopLevelAsync(Path.GetFullPath(repoDir), ct);
             seed = await GitCli.HeadOrEmptyAsync(repo, ct);
-            // The working state as it is (normally HEAD's tree): what a streaming reviewer's snapshot holds.
+            // The working state as it is (normally HEAD's tree): what the reviewer's snapshot holds.
             tree = await GitCli.SnapshotAsync(repo, seed, Path.Combine(Path.GetTempPath(), $"bobar-index-{Guid.NewGuid():N}"), ct);
             project = await GitCli.ProjectNameAsync(repo, ct);
         }
@@ -457,6 +457,46 @@ public sealed partial class ReviewEngine(EngineOptions options)
                 return End(output, $"END round={k}: {why}", 0);
             }
             await Task.Delay(o.StreamPollInterval, ct);
+        }
+    }
+
+    /// <summary>
+    /// Prints each of the user's answers to the author's questions (§5a) as the user sends it, for the author's Monitor,
+    /// then an `END` line once the loop is over. Read-only and lock-free like <see cref="StreamAsync"/>, and only a head
+    /// start: the next result still repeats the answers and records them as delivered. Answers a result has already
+    /// delivered are left out.
+    /// </summary>
+    public async Task<int> AnswersAsync(string runRef, TextWriter output, CancellationToken ct)
+    {
+        var run = RunReader.Resolve(Paths, runRef, out var err);
+        if (run is null) return End(output, $"END error: {err}", 1);
+        var printed = new HashSet<string>();
+        while (true)
+        {
+            var s = RunReader.LoadState(run);
+            if (s.Finished is not null) return End(output, "END: the run has ended. Any answer not shown here is in its result.", 0);
+            if (s.Phase == RunPhase.AwaitingDecisions)
+                return End(output, "END: the loop is over. `review wait` prints the user's decisions, and any answer not shown here.", 0);
+
+            var fresh = UserQuestions.ParseAnswers(RunFiles.ReadShared(run.UserAnswers)).Values.Where(a => !printed.Contains(a.Id)).ToList();
+            if (fresh.Count > 0)
+            {
+                var rounds = RunReader.LoadRounds(run, s);
+                var delivered = UserQuestions.Load(run, s, rounds).Delivered;
+                // A question declared with `review verdicts --ask` can be about a finding that has only been streamed so far.
+                var findings = rounds.SelectMany(r => r.Review?.Findings ?? []).Concat(LiveRound.Load(run, s, rounds)?.Streamed ?? []).ToList();
+                foreach (var a in fresh)
+                {
+                    if (!delivered.Contains(a.Id))
+                    {
+                        if (findings.FirstOrDefault(f => f.Id == a.Id) is not { } f) continue;
+                        output.WriteLine(CliOutput.LiveAnswer(f, a));
+                        output.Flush();
+                    }
+                    printed.Add(a.Id);
+                }
+            }
+            await Task.Delay(o.WaitPollInterval, ct);
         }
     }
 
@@ -742,30 +782,25 @@ public sealed partial class ReviewEngine(EngineOptions options)
             return cfg.Incremental ? new IncrementalReviewer(r) : r;
         }
         var reviewers = (lanes ?? [null!]).Select(l => (Lane: (string?)l, Reviewer: Make(l))).ToList();
-        // A streaming (or incremental) reviewer reviews a copy of the round's tree, so the author can fix the real
-        // working tree while it still works. One copy serves every lane; it is removed when they are all done.
-        var streams = reviewers.Any(x => x.Reviewer.StreamsFindings);
+        // Reviewers review a copy of the round's tree, so the author can edit the real working tree while they still
+        // work. One copy serves every lane; it is removed when they are all done.
         try
         {
-            if (streams)
-            {
-                SweepSnapshots(run);
-                var tree = (RunFiles.ReadShared(rp.Tree) ?? "").Trim();
-                if (tree.Length == 0) throw new RunErrorException($"round-{k}/tree.txt is missing");
-                await GitCli.MaterializeAsync(started.Repo, tree, run.Snapshot, run.SnapshotIndex, ct);
-            }
-            string DirFor(IReviewer r) => r.StreamsFindings ? run.Snapshot : started.Repo;
+            SweepSnapshots(run);
+            var tree = (RunFiles.ReadShared(rp.Tree) ?? "").Trim();
+            if (tree.Length == 0) throw new RunErrorException($"round-{k}/tree.txt is missing");
+            await GitCli.MaterializeAsync(started.Repo, tree, run.Snapshot, run.SnapshotIndex, ct);
             if (lanes is null)
             {
                 var (_, single) = reviewers[0];
-                await ReviewLaneAsync(ctx, k, null, single, DirFor(single), diff, earlier, ct);
+                await ReviewLaneAsync(ctx, k, null, single, run.Snapshot, diff, earlier, ct);
             }
             else
             {
                 // The lanes review at the same time. One that fails for good drops out; the others go on.
                 await Task.WhenAll(reviewers.Select(async x =>
                 {
-                    try { await ReviewLaneAsync(ctx, k, x.Lane, x.Reviewer, DirFor(x.Reviewer), diff, earlier, ct); }
+                    try { await ReviewLaneAsync(ctx, k, x.Lane, x.Reviewer, run.Snapshot, diff, earlier, ct); }
                     catch (Exception ex) when (!ct.IsCancellationRequested && ex is ReviewerException or RunErrorException)
                     {
                         ctx.Append(new ReviewerDropped { T = Now, Round = k, Lane = x.Lane!, Reason = ex is ReviewerException ? $"reviewer failed: {ex.Message}" : ex.Message });
@@ -775,7 +810,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
         }
         finally
         {
-            if (streams) RunFiles.TryDeleteDir(run.Snapshot);
+            RunFiles.TryDeleteDir(run.Snapshot);
         }
 
         if (lanes is null) return AfterSingleReview(ctx, k);
@@ -1266,7 +1301,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
     }
 
     /// <summary>Repo-relative, forward slashes; warns (never fails) when a path doesn't exist.</summary>
-    /// <param name="reviewDir">Where the reviewer ran (the snapshot, for a streaming reviewer): absolute paths under it are made
+    /// <param name="reviewDir">Where the reviewer ran (the snapshot): absolute paths under it are made
     /// relative too, and paths are checked against it, since that is what the reviewer read.</param>
     internal static (List<string> Refs, List<string> Warnings) NormalizeRefs(IEnumerable<string> refs, string repo, string? reviewDir = null)
     {

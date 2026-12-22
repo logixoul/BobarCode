@@ -147,20 +147,29 @@ public static partial class CliOutput
     public static string UserAnswers(IReadOnlyList<(StoredFinding Finding, UserAnswer Answer)> list, bool inLoop)
     {
         var sb = new StringBuilder("## The user answered your questions\n\n");
-        foreach (var (f, a) in list)
-        {
-            sb.Append($"### {f.Id} [{f.Severity.Name()}] {f.Title}: {(a.Decision == UserDecision.Fix ? "FIX IT" : "DON'T FIX")}\n");
-            if (!string.IsNullOrWhiteSpace(a.Comment)) sb.Append($"User's comment: {a.Comment.Trim()}\n");
-            if (a.Decision == UserDecision.Fix)
-            {
-                if (f.Refs.Count > 0) sb.Append(string.Join(", ", f.Refs)).Append('\n');
-                sb.Append(f.Explanation.Trim()).Append('\n');
-            }
-            sb.Append('\n');
-        }
+        foreach (var (f, a) in list) sb.Append(AnswerBlock(f, a)).Append('\n');
+        sb.Append("(If `review answers` already showed you some of these and you applied them, don't apply them again.)\n\n");
         sb.Append(inLoop
             ? "Apply the FIX IT answers now, along with this round's fixes (the next review checks them), and follow the comments. They aren't part of your response: answer only this round's ids.\n\n---\n\n"
             : "Apply the FIX IT answers (and follow the comments) along with whatever follows below.\n\n---\n\n");
+        return sb.ToString();
+    }
+
+    /// <summary>One answer as `review answers` prints it, the moment the user sends it.</summary>
+    public static string LiveAnswer(StoredFinding f, UserAnswer a)
+        => AnswerBlock(f, a)
+           + (a.Decision != UserDecision.Fix ? "Leave it as it is (and follow any comment)." : "Apply it now, even while a review is running (and follow any comment).")
+           + $" If you haven't sent the response that covers {f.Id} yet, still answer it `ask` there.\n";
+
+    private static string AnswerBlock(StoredFinding f, UserAnswer a)
+    {
+        var sb = new StringBuilder($"### {f.Id} [{f.Severity.Name()}] {f.Title}: {(a.Decision == UserDecision.Fix ? "FIX IT" : "DON'T FIX")}\n");
+        if (!string.IsNullOrWhiteSpace(a.Comment)) sb.Append($"User's comment: {a.Comment.Trim()}\n");
+        if (a.Decision == UserDecision.Fix)
+        {
+            if (f.Refs.Count > 0) sb.Append(string.Join(", ", f.Refs)).Append('\n');
+            sb.Append(f.Explanation.Trim()).Append('\n');
+        }
         return sb.ToString();
     }
 

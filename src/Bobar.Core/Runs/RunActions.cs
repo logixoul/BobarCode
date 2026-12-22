@@ -115,7 +115,7 @@ public static class RunActions
     /// <summary>
     /// GUI: the user's answer to a finding the author asked about (`ask`, in a response or declared with `review verdicts`),
     /// given while the loop goes on. Appended to user-answers.jsonl, whose only writer is the GUI, so no lock is needed;
-    /// the CLI passes it on to the author in its next result. Once the loop awaits decisions, open questions go in decisions.json instead.
+    /// `review answers` shows it to the author at once, and the CLI repeats it in its next result. Once the loop awaits decisions, open questions go in decisions.json instead.
     /// </summary>
     public static string? SubmitAnswer(RunPaths run, UserAnswer answer, Redactor redactor)
     {

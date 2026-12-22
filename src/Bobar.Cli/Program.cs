@@ -114,6 +114,9 @@ public static class Program
         var stream = new Command("stream", "Print a round's findings as the reviewer reports them, then END (for the author's Monitor; read-only)") { streamRunArg, roundOpt, streamRepoOpt };
         stream.SetAction(async (pr, ct) => await engine.StreamAsync(pr.GetValue(streamRunArg), pr.GetValue(roundOpt), pr.GetValue(streamRepoOpt) ?? Environment.CurrentDirectory, stdout, ct));
 
+        var answers = new Command("answers", "Print the user's answers to your questions as they send them, then END when the loop is over (for the author's Monitor; read-only)") { runArg };
+        answers.SetAction(async (pr, ct) => await engine.AnswersAsync(pr.GetValue(runArg)!, stdout, ct));
+
         var cancel = new Command("cancel", "Ask the CLI working on the run to stop (killing it after 10 s) and end the run") { runArg };
         cancel.SetAction(async (pr, ct) => Print(stdout, await engine.CancelAsync(pr.GetValue(runArg)!)));
 
@@ -138,7 +141,7 @@ public static class Program
             return Print(stdout, engine.Verdicts(pr.GetValue(runArg)!, Ids(pr.GetValue(fixOpt)), Ids(pr.GetValue(rejectOpt)), Ids(pr.GetValue(askOpt))));
         });
 
-        var review = new Command("review", "The review loop") { start, next, stream, verdicts, wait, cancel, show, hindsight };
+        var review = new Command("review", "The review loop") { start, next, stream, verdicts, answers, wait, cancel, show, hindsight };
 
         var forOpt = new Option<string>("--for") { Description = "What the pick is for, e.g. breview (BobarCode preselects the last pick made for it)", DefaultValueFactory = _ => "review" };
         var multiOpt = new Option<bool>("--multi") { Description = "Pick several models (a discussion, or reviewers in parallel) instead of one reviewer" };

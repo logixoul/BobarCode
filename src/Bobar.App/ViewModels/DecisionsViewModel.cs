@@ -244,7 +244,7 @@ public sealed partial class AskedQuestionsViewModel(RunPaths run, Func<Redactor>
                 card.TakeResponse(resp);
             card.Answered = q.Answers.GetValueOrDefault(card.Id) is { } a
                 ? $"You answered: {(a.Decision == UserDecision.Fix ? "fix it" : "don't fix it")}{(string.IsNullOrWhiteSpace(a.Comment) ? "" : $" ({a.Comment.Trim()})")}. "
-                  + (q.Delivered.Contains(card.Id) ? "The author has your answer." : "The author gets it with its next result from BobarCode.")
+                  + (q.Delivered.Contains(card.Id) ? "The author has your answer." : "The author gets it right away if its agent can listen for answers (Claude Code), else with its next result from BobarCode.")
                 : "";
         }
         HasCards = Cards.Count > 0;

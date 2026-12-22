@@ -14,6 +14,23 @@ public class StreamingTests
         => rounds.ToDictionary(r => r.Round, r => (IEnumerable<FakeStep>)r.Steps);
 
     [Fact]
+    public async Task A_reviewer_that_doesnt_stream_reviews_the_same_snapshot_path_every_round()
+    {
+        using var env = new TestEnv(Script((1, [Out(Finding("bug", "A"))]), (2, [Out()])));
+        var seen = new List<(string Dir, string Text)>();
+        env.Fake.OnCall = c =>
+        {
+            env.Repo.Write("src/app.txt", $"edited during round {c.Round}\n"); // the author, meanwhile
+            seen.Add((c.RepoDir, File.ReadAllText(Path.Combine(c.RepoDir, "src", "app.txt"))));
+        };
+        var r1 = await env.Start();
+        Assert.Equal("done", (await env.Next(r1, Resp(("R1.1", "fix")))).Status);
+        var snapshot = env.Run(r1).Snapshot;
+        Assert.Equal([(snapshot, "line 1\nline 2 changed\n"), (snapshot, "edited during round 1\n")], seen);
+        Assert.False(Directory.Exists(snapshot));
+    }
+
+    [Fact]
     public async Task A_streaming_round_reviews_a_snapshot_and_logs_each_finding()
     {
         using var env = new TestEnv(Script((1, [Out(Finding("bug", "A"), Finding("nit", "B"))])), streams: true);

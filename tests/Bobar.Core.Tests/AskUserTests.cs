@@ -202,6 +202,33 @@ public class AskUserTests
     }
 
     [Fact]
+    public async Task An_answer_is_printed_as_soon_as_the_user_sends_it()
+    {
+        using var env = new TestEnv(Script(
+            (1, [Out(Finding("design", "Rename it"), Finding("bug", "Off by one"))]),
+            (2, [Out()])));
+        var r1 = await env.Start();
+        env.Engine.Verdicts(r1.RunId!, ["R1.2"], [], ["R1.1"]);
+        var buffer = new StringWriter();
+        var o = TextWriter.Synchronized(buffer);
+        string Printed() { lock (o) return buffer.ToString(); }
+        var listening = env.Engine.AnswersAsync(r1.RunId!, o, CancellationToken.None);
+
+        // Before the author's response: it's the author's turn, so it can apply the fix now.
+        Assert.Null(SubmitAnswer(env, r1.RunId!, "R1.1", UserDecision.Fix, "Call it Baz."));
+        for (var i = 0; i < 500 && !Printed().Contains("still answer it `ask`"); i++) await Task.Delay(20);
+        Assert.Contains("### R1.1 [design] Rename it: FIX IT\nUser's comment: Call it Baz.", Printed());
+        Assert.Contains("Apply it now", Printed());
+        Assert.Empty(State(env, r1).Delivered); // only a head start: the next result still delivers it
+
+        var r2 = await env.Next(r1, Resp(Answer("R1.1", "ask"), Answer("R1.2", "fix", "Fixed.")));
+        Assert.Contains("R1.1 [design] Rename it: FIX IT", r2.Body);
+        Assert.Equal(0, await listening.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("END: the run has ended.", Printed());
+        Assert.Single(Printed().Split("### R1.1").Skip(1));
+    }
+
+    [Fact]
     public async Task Verdicts_refuse_to_fix_a_flagged_finding()
     {
         using var env = new TestEnv(Script((1, [Out(Flagged("Rename it"))])), instructions: "Ask me about renames.");

@@ -191,3 +191,9 @@ Planned in `bdiscuss-plan.md` (reviewed with terra), with the user's decisions m
 
 **Run ids**
 - **`yyyy-MM-dd_HH-mm-ss_<name>`** for every run kind (name: repo dir name, or a discussion's `--slug`), with `-2`, `-3`… on a same-second collision; no random hex, no spaces. `run_started.name` holds the name (or a review's free-text `--name`, which then differs from the id's), and the GUI shows `yyyy-MM-dd HH:mm:ss - <name>` from the start time and name, never parsed from the id. Old `yyyyMMdd-HHmmss-<name>-<hex>` runs keep their names; run lists sort by the time parsed from either format (`RunIds.NewestFirst`), since ordinal order would put every old id first and break `review stream`'s look at the 10 newest runs.
+
+## Answers right away (`review answers`)
+
+- **A separate stream, not part of `review stream`:** that one ends with each round's review, while the user often answers when the author is busy fixing. One `review answers` covers the whole loop.
+- **It records nothing.** The next result repeats the answers and records `answers_delivered`, so a killed or never-armed Monitor loses nothing and §5 is unchanged. The costs: the GUI says "The author has your answer" only after that result, and a fix the author applied early still counts as a fix of the later round, which can add one round.
+- **Every reviewer reads the snapshot**, not only streaming ones: Claude reviewers used to read the live working tree, so a fix the author applied on an early answer could change files under them. The cost: a checkout per round, and Claude no longer sees ignored files, LFS content or submodules (Pi never did).

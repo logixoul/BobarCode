@@ -195,7 +195,7 @@
             <RadioButton GroupName="{Binding Id}" IsChecked="{Binding IsDismiss}" Content="{Binding DismissLabel}" Margin="0,0,16,0" />
             <Button Content="Add comment" Command="{Binding AddCommentCommand}" IsVisible="{Binding !ShowComment}" VerticalAlignment="Center" Margin="0,0,8,0" />
             <Button Content="Send" Command="{Binding SendCommand}" Classes="accent" Padding="16,4" IsVisible="{Binding HasSend}" VerticalAlignment="Center"
-                    ToolTip.Tip="Send this answer now; the author gets it with its next result from BobarCode" />
+                    ToolTip.Tip="Send this answer now; the author gets it right away if its agent can listen for answers (Claude Code), else with its next result from BobarCode" />
           </WrapPanel>
           <TextBox Text="{Binding Comment}" AcceptsReturn="True" TextWrapping="Wrap"
                    MinHeight="60" PlaceholderText="Comment for the author">

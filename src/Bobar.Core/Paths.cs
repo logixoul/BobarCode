@@ -47,7 +47,7 @@ public sealed class BobarPaths
     public string PiSessionsDir => Path.Combine(DataDir, "pi-sessions");
 
     /// <summary>
-    /// Streaming reviewers' snapshots (§5): in %TEMP%, since they hold the repo's files unredacted, one
+    /// Reviewers' snapshots (§5): in %TEMP%, since they hold the repo's files unredacted, one
     /// folder per data dir (a short hash of its path), so a run only ever sweeps its own installation's.
     /// </summary>
     public string SnapshotsDir => Path.Combine(Path.GetTempPath(), "bobar-snapshots",
@@ -72,9 +72,9 @@ public sealed class RunPaths(string runId, string dir, string snapshotsDir)
     /// <summary>The user's answers to the findings the author asked them about, given while the loop goes on (GUI-written, append-only).</summary>
     public string UserAnswers => Path.Combine(Dir, "user-answers.jsonl");
     public string Hindsight => Path.Combine(Dir, "hindsight.json");
-    /// <summary>A streaming reviewer's working copy of the round's tree, so the author can fix the real
-    /// working tree while it reviews. One fixed path per run, refreshed each round (Pi resumes a session only
-    /// in its cwd). Under <see cref="BobarPaths.SnapshotsDir"/>, not the run dir: it holds the repo's files unredacted.</summary>
+    /// <summary>The reviewers' working copy of the round's tree, so the author can fix the real
+    /// working tree while they review. One fixed path per run, refreshed each round (Pi and Claude resume
+    /// a session only in its cwd). Under <see cref="BobarPaths.SnapshotsDir"/>, not the run dir: it holds the repo's files unredacted.</summary>
     public string Snapshot => Path.Combine(snapshotsDir, RunId);
     public string SnapshotIndex => Path.Combine(snapshotsDir, RunId + ".index");
     public RoundPaths Round(int k) => new(k, Path.Combine(Dir, $"round-{k}"));
