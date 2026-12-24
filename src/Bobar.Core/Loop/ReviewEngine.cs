@@ -37,7 +37,8 @@ public sealed class EngineOptions
 }
 
 /// <summary>What a reviewer factory gets.</summary>
-public sealed record ReviewerContext(string Shorthand, ReviewerConfig Config, KeysEnv Keys, BobarPaths Paths, WebSearchConfig? WebSearch = null);
+public sealed record ReviewerContext(string Shorthand, ReviewerConfig Config, KeysEnv Keys, BobarPaths Paths, WebSearchConfig? WebSearch = null,
+    IReadOnlyDictionary<string, ProviderEntry>? Providers = null);
 
 /// <summary>Thrown inside a command to end the run as an error.</summary>
 internal sealed class RunErrorException(string message) : Exception(message);
@@ -1192,7 +1193,7 @@ public sealed partial class ReviewEngine(EngineOptions options)
     /// <summary>The reviewer's context; for a Pi reviewer without the web search key, also a one-time warning on the progress feed.</summary>
     internal ReviewerContext ReviewerContextFor(string shorthand, ReviewerConfig rcfg, AppConfig config, KeysEnv keys)
     {
-        var c = new ReviewerContext(shorthand, rcfg, keys, Paths, config.WebSearch);
+        var c = new ReviewerContext(shorthand, rcfg, keys, Paths, config.WebSearch, config.Providers);
         if (rcfg.Kind == ReviewerKinds.Pi && !_warnedNoSearch && PiReviewer.SearchKey(c) is null && config.WebSearch.Env is { Length: > 0 } env)
         {
             _warnedNoSearch = true;

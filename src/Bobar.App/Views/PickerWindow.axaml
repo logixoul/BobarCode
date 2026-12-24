@@ -35,7 +35,7 @@
           <Grid Classes="cols" ColumnDefinitions="34,110,*,100,120">
             <TextBlock Classes="th" Grid.Column="1" Text="Reviewer" />
             <TextBlock Classes="th" Grid.Column="2" Text="Model" />
-            <TextBlock Classes="th" Grid.Column="3" Text="$/M in / out" ToolTip.Tip="USD per million input / output tokens, from config.json's price table" />
+            <TextBlock Classes="th" Grid.Column="3" Text="$/M in / out" ToolTip.Tip="USD per million input / output tokens, from the model's price (built in, or set in config.json)" />
             <TextBlock Classes="th" Grid.Column="4" Text="Effort" />
           </Grid>
         </Border>

@@ -70,18 +70,26 @@ public sealed class TestEnv : IDisposable
     {
         Root = Path.Combine(Path.GetTempPath(), "bobar-test-home-" + Guid.NewGuid().ToString("N")[..8]);
         Paths = new BobarPaths(Path.Combine(Root, "config"), Path.Combine(Root, "data"));
-        var cfg = AppConfig.CreateDefault();
+        var cfg = new ConfigFile
+        {
+            MaxRounds = maxRounds,
+            ReviewerTimeoutMinutes = timeoutMinutes,
+            ReviewerInstructions = instructions,
+            Reviewers = new()
+            {
+                ["terra-old"] = new ReviewerEntry { Model = "openrouter/openai/gpt-6.1-terra", Effort = "medium", Hidden = true },
+                ["sol"] = new ReviewerEntry { Model = "commandcode/gpt-6.2-sol", Effort = "medium" },
+                ["ds"] = new ReviewerEntry { Model = "commandcode/deepseek/deepseek-v4.1-flash-fast", Effort = "high" },
+                ["opus"] = new ReviewerEntry { Model = "claude-code/opus", Effort = "medium" },
+            },
+        };
         foreach (var (sh, steps) in discussers ?? new Dictionary<string, Dictionary<int, IEnumerable<FakeStep>>?>())
         {
-            cfg.Reviewers[sh] = new ReviewerConfig { Kind = ReviewerKinds.Fake, Model = "fake" };
+            cfg.Reviewers[sh] = new ReviewerEntry { Model = "fake/fake" };
             Fakes[sh] = new FakeReviewer(steps);
         }
-        cfg.MaxRounds = maxRounds;
-        cfg.ReviewerTimeoutMinutes = timeoutMinutes;
-        cfg.ReviewerInstructions = instructions;
-        cfg.Prices["fake/fake"] = new Price { Input = 1, Output = 1 };
         Directory.CreateDirectory(Paths.ConfigDir);
-        File.WriteAllText(Paths.ConfigFile, JsonSerializer.Serialize(cfg, BobarJson.Indented.AppConfig));
+        File.WriteAllText(Paths.ConfigFile, JsonSerializer.Serialize(cfg, BobarJson.Indented.ConfigFile));
         if (keys is not null) File.WriteAllText(Paths.KeysFile, keys);
         Repo.Write("src/app.txt", "line 1\nline 2 changed\n");
         Fake = new FakeReviewer(script, streams);
@@ -94,11 +102,11 @@ public sealed class TestEnv : IDisposable
     public TimeSpan PickTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Rewrites config.json after <paramref name="change"/>.</summary>
-    public void EditConfig(Action<AppConfig> change)
+    public void EditConfig(Action<ConfigFile> change)
     {
-        var cfg = ConfigStore.Load(Paths);
+        var cfg = JsonSerializer.Deserialize(File.ReadAllText(Paths.ConfigFile), BobarJson.Compact.ConfigFile)!;
         change(cfg);
-        File.WriteAllText(Paths.ConfigFile, JsonSerializer.Serialize(cfg, BobarJson.Indented.AppConfig));
+        File.WriteAllText(Paths.ConfigFile, JsonSerializer.Serialize(cfg, BobarJson.Indented.ConfigFile));
     }
 
     public ReviewEngine MakeEngine() => new(new EngineOptions

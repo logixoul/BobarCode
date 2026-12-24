@@ -499,12 +499,13 @@ public class MiscTests
     [Fact]
     public void Pricing_uses_the_table_and_unknown_is_null()
     {
-        var prices = AppConfig.CreateDefault().Prices;
-        var ds = AppConfig.CreateDefault().Reviewers["ds-old"];
+        var cfg = ConfigStore.Parse("""{ "reviewers": { "ds-old": { "model": "lithos/deepseek-ai/DeepSeek-V4.1-Flash-ultra" }, "opus": { "model": "claude-code/opus" } } }""", "config.json");
+        var prices = cfg.Prices;
+        var ds = cfg.Reviewers["ds-old"];
         var usage = new TokenUsage { Input = 1_000_000, Output = 1_000_000, CacheRead = 1_000_000 };
         Assert.Equal(0.35 + 1.4 + 0.007, Pricing.Cost(ds, [], usage, prices)!.Value, 6);
         Assert.Null(Pricing.Cost(new ReviewerConfig { Provider = "x", Model = "y" }, [], usage, prices));
-        Assert.Equal(0, Pricing.Cost(AppConfig.CreateDefault().Reviewers["opus"], [], usage, prices));
+        Assert.Equal(0, Pricing.Cost(cfg.Reviewers["opus"], [], usage, prices));
     }
 
     [Fact]
@@ -515,40 +516,6 @@ public class MiscTests
         var (refs, warnings) = ReviewEngine.NormalizeRefs([abs, "./src/app.txt:3-5", "nope.cs:1"], repo.Dir);
         Assert.Equal(["src/app.txt:12", "src/app.txt:3-5", "nope.cs:1"], refs);
         Assert.Equal(["path not found: nope.cs"], warnings);
-    }
-
-    [Fact]
-    public void Config_defaults_are_written_and_reloaded()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "bobar-cfg-" + Guid.NewGuid().ToString("N")[..8]);
-        var paths = new BobarPaths(dir, dir);
-        var cfg = ConfigStore.Load(paths);
-        Assert.True(File.Exists(paths.ConfigFile));
-        Assert.Equal(["ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ds-ultrafast", "ergo", "mimo-pro", "mimo-flash", "hy4", "hy4-flash", "opus"], cfg.Reviewers.Keys);
-        Assert.Equal("lithos", cfg.Reviewers["ds-old"].Provider);
-        Assert.DoesNotContain("priceKey", File.ReadAllText(paths.ConfigFile));
-        Directory.Delete(dir, true);
-    }
-
-    [Fact]
-    public void Saving_reviewer_instructions_keeps_the_rest_and_never_overwrites_a_broken_config()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "bobar-cfg-" + Guid.NewGuid().ToString("N")[..8]);
-        var paths = new BobarPaths(dir, dir);
-        var cfg = ConfigStore.Load(paths);
-        cfg.MaxRounds = 3;
-        File.WriteAllText(paths.ConfigFile, System.Text.Json.JsonSerializer.Serialize(cfg, BobarJson.Indented.AppConfig));
-
-        ConfigStore.SaveReviewerInstructions(paths, "  Prefer lightweight designs.\nLine two.\n");
-        var back = ConfigStore.Load(paths);
-        Assert.Equal("Prefer lightweight designs.\nLine two.", back.ReviewerInstructions);
-        Assert.Equal(3, back.MaxRounds);
-        Assert.Equal(["ds-old", "sol-old", "hydrogen-old", "qwen4-old", "glm-old", "terra-old", "luna-old", "neon-old", "sol", "terra", "glm", "qwen4", "ds", "ds-ultrafast", "ergo", "mimo-pro", "mimo-flash", "hy4", "hy4-flash", "opus"], back.Reviewers.Keys);
-
-        File.WriteAllText(paths.ConfigFile, "{ broken");
-        Assert.Throws<ConfigException>(() => ConfigStore.SaveReviewerInstructions(paths, "x"));
-        Assert.Equal("{ broken", File.ReadAllText(paths.ConfigFile));
-        Directory.Delete(dir, true);
     }
 
     [Fact]

@@ -15,19 +15,6 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     /// <summary>Pi's own provider- and agent-level retries (INFRA_FINDINGS §3).</summary>
     public static readonly string AgentSettings = Asset("settings.json");
 
-    /// <summary>
-    /// Providers Pi doesn't ship (copied from Fractory's PI_MODELS). `$LITHOS_API_KEY` is Pi's env
-    /// interpolation: the file holds no secret. Lithos rejects undeclared request fields with 400,
-    /// hence every optional OpenAI field off. The `openrouter` entry adds GPT-6.2 Sol, Gemini 4 Hydrogen and Neon
-    /// to Pi's built-in OpenRouter provider (Pi 1.5.2's OpenRouter catalog lacks them; metadata and compat copied
-    /// from its 6.1 Sol and Gemini 4 Argon entries, Gemini max output a guess), and Qwen4 Max (compat from Qwen3.8 Max).
-    /// The GLM-5.3 entry overrides Pi's own to pin the host (`openRouterRouting`): Z.AI, else Together, never the
-    /// cheap fp4 hosts. Drop each once Pi ships it (keep GLM's pinning). `commandcode` is the Command Code Pro
-    /// plan's OpenAI-compatible Provider API (calls draw on the plan's credits); compat is Lithos's conservative set,
-    /// since its docs list neither unsupported fields nor the reasoning parameter.
-    /// </summary>
-    public static readonly string Models = Asset("models.json");
-
     public const string ReportTool = "report_finding";
     public const string ReportExtensionFile = "bobar-report-finding.js";
 
@@ -102,7 +89,7 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     {
         var cfg = ctx.Config;
         var (node, js) = ResolveLauncher(cfg.Command);
-        EnsureAgentDir(ctx.Paths.PiAgentDir);
+        EnsureAgentDir(ctx.Paths.PiAgentDir, ctx.Providers);
         Directory.CreateDirectory(ctx.Paths.PiSessionsDir);
         var env = CliReviewer.ChildEnv(cfg, ctx.Keys);
         env["PI_CODING_AGENT_DIR"] = ctx.Paths.PiAgentDir;
@@ -185,16 +172,17 @@ public sealed class PiReviewer(ReviewerContext ctx) : IReviewer
     private static readonly Lock AgentDirLock = new();
 
     /// <summary>Writes Pi's shared agent files. Locked: a discussion's Pi participants start in parallel.</summary>
-    public static void EnsureAgentDir(string dir)
+    /// <param name="providers">What models.json is generated from (default: the built-in providers).</param>
+    public static void EnsureAgentDir(string dir, IReadOnlyDictionary<string, ProviderEntry>? providers = null)
     {
-        lock (AgentDirLock) EnsureAgentDirLocked(dir);
+        lock (AgentDirLock) EnsureAgentDirLocked(dir, PiModels.Json(providers ?? ConfigResolver.BuiltIn));
     }
 
-    private static void EnsureAgentDirLocked(string dir)
+    private static void EnsureAgentDirLocked(string dir, string models)
     {
         Directory.CreateDirectory(dir);
         WriteIfChanged(Path.Combine(dir, "settings.json"), AgentSettings);
-        WriteIfChanged(Path.Combine(dir, "models.json"), Models);
+        WriteIfChanged(Path.Combine(dir, "models.json"), models);
         WriteIfChanged(Path.Combine(dir, ReportExtensionFile), ReportExtension);
         WriteIfChanged(Path.Combine(dir, TierExtensionFile), TierExtension);
         WriteIfChanged(Path.Combine(dir, WebExtensionFile), WebExtension);

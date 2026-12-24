@@ -7,6 +7,9 @@
   keys.env copied in, so your real runs and config are untouched. `opus` runs Claude with
   --model haiku unless -RealOpus is given (Opus behaviour under test).
 
+.PARAMETER Reviewer
+  A reviewer from scripts/smoke-config.json (your own config.json is not used).
+
 .PARAMETER RepoDir
   Review this repo's uncommitted changes (read-only: nothing in it is touched) instead of the scratch
   repo, with -Desc as the description. Useful to see when a streaming reviewer reports its findings.
@@ -98,17 +101,17 @@ if (-not $RepoDir) {
     } finally { Pop-Location }
 }
 
-# Temp config: defaults (written by the CLI on first use), keys copied, opus → haiku.
+# Temp config: smoke-config.json (every model we have tried, not your own config), keys copied, opus → haiku.
 $env:BOBAR_CONFIG_DIR = $cfgDir
 $env:BOBAR_DATA_DIR = $dataDir
-& $cli runs | Out-Null
+Copy-Item (Join-Path $PSScriptRoot "smoke-config.json") (Join-Path $cfgDir "config.json")
 $realKeys = if ($IsMacOS) { Join-Path $HOME "Library/Application Support/BobarCode/keys.env" } else { Join-Path $env:APPDATA "BobarCode/keys.env" }
 if (Test-Path $realKeys) { Copy-Item $realKeys (Join-Path $cfgDir "keys.env") }
 elseif ($Reviewer -ne "opus") { throw "no keys.env at $realKeys; the $Reviewer reviewer needs one" }
 if (($Reviewer -eq "opus" -or $Discuss) -and -not $RealOpus) {
     $cfgFile = Join-Path $cfgDir "config.json"
     $cfg = Get-Content -Raw $cfgFile | ConvertFrom-Json
-    $cfg.reviewers.opus.model = "haiku"
+    $cfg.reviewers.opus.model = "claude-code/haiku"
     $cfg.reviewers.opus.effort = "low"
     $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $cfgFile
     Write-Host "opus reviewer runs as haiku (pass -RealOpus to use Opus)."
@@ -117,7 +120,7 @@ if (($Reviewer -eq "opus" -or $Discuss) -and -not $RealOpus) {
 if ($ClaudeCommand) {
     $cfgFile = Join-Path $cfgDir "config.json"
     $cfg = Get-Content -Raw $cfgFile | ConvertFrom-Json
-    $cfg.reviewers.opus | Add-Member -Force command $ClaudeCommand
+    $cfg | Add-Member -Force providers ([pscustomobject]@{ "claude-code" = [pscustomobject]@{ command = $ClaudeCommand } })
     $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $cfgFile
 }
 
@@ -127,14 +130,6 @@ if ($ServiceTier) {
     $cfg.reviewers.$Reviewer | Add-Member -Force serviceTier $ServiceTier
     $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $cfgFile
     Write-Host "'$Reviewer' runs on the '$ServiceTier' service tier (no price for it in the table, so our cost is unknown)."
-}
-
-if ($Reviewer -eq "ds-1017") { # DeepSeek V4.1 Flash 1017 on OpenRouter, pinned to Baseten fast (not in the default config; INFRA_FINDINGS §7)
-    $cfgFile = Join-Path $cfgDir "config.json"
-    $cfg = Get-Content -Raw $cfgFile | ConvertFrom-Json
-    $cfg.reviewers | Add-Member -Force "ds-1017" ([pscustomobject]@{ kind = "pi"; provider = "openrouter"; model = "deepseek/deepseek-v4.1-flash-1017:nitro"; thinking = "high"; env = @("OPENROUTER_API_KEY") })
-    $cfg.prices | Add-Member -Force "openrouter/deepseek/deepseek-v4.1-flash-1017:nitro" ([pscustomobject]@{ input = 0.6; output = 2.4; cacheRead = 0.014 })
-    $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $cfgFile
 }
 
 if ($Incremental) {

@@ -109,40 +109,54 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
   "reviewerTimeoutMinutes": 30,
   "openGuiOnDecisions": true,
   "reviewerInstructions": "",   // e.g. "Prefer lightweight designs."
+  "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9); this is the default
   "reviewers": {
-    "ds-old":   { "kind": "pi", "provider": "lithos", "model": "deepseek-ai/DeepSeek-V4.1-Flash-ultra", "thinking": "high", "env": ["LITHOS_API_KEY"] },
-    "sol-old":  { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.2-sol", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "hydrogen-old": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-hydrogen", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "qwen4-old": { "kind": "pi", "provider": "openrouter", "model": "qwen/qwen4-max", "thinking": "high", "env": ["OPENROUTER_API_KEY"] },
-    "glm-old":  { "kind": "pi", "provider": "openrouter", "model": "z-ai/glm-5.3", "thinking": "high", "env": ["OPENROUTER_API_KEY"] },
-    "terra-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6.1-terra", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "luna-old": { "kind": "pi", "provider": "openrouter", "model": "openai/gpt-6-luna", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "neon-old": { "kind": "pi", "provider": "openrouter", "model": "google/gemini-4-neon", "thinking": "medium", "env": ["OPENROUTER_API_KEY"] },
-    "sol": { "kind": "pi", "provider": "commandcode", "model": "gpt-6.2-sol", "thinking": "medium", "env": ["COMMAND_CODE_API_KEY"], "efforts": ["low", "medium", "high", "xhigh"] },
-    // the *-old ones also have "hidden": true; also terra (gpt-6.1-terra), glm (zai-org/GLM-5.3), qwen4 (Qwen/Qwen4-Max), ds (deepseek/deepseek-v4.1-flash-fast)
-    "opus": { "kind": "claude", "model": "opus", "effort": "medium" }
+    "opus": { "model": "claude-code/opus", "effort": "medium" },
+    "ds": { "model": "commandcode/deepseek/deepseek-v4.1-flash-fast", "effort": "high" }
   },
-  "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9)
-  "prices": {   // USD per 1M tokens; sources and caveats in INFRA_FINDINGS.md §1
-    "lithos/deepseek-ai/DeepSeek-V4.1-Flash-ultra": { "input": 0.35, "output": 1.4, "cacheRead": 0.007 },
-    "openrouter/openai/gpt-6.2-sol": { "input": 2, "output": 10, "cacheRead": 0.1 },
-    "openrouter/google/gemini-4-hydrogen": { "input": 1.5, "output": 7.5, "cacheRead": 0.075 },
-    "openrouter/qwen/qwen4-max": { "input": 1.425, "output": 4.275, "cacheRead": 0.07125 },
-    "openrouter/z-ai/glm-5.3": { "input": 1.4, "output": 4.4, "cacheRead": 0.26 },
-    "openrouter/openai/gpt-6.1-terra": { "input": 1, "output": 5, "cacheRead": 0.05 },
-    "openrouter/openai/gpt-6-luna": { "input": 0.1, "output": 0.5, "cacheRead": 0.01 },
-    "openrouter/google/gemini-4-neon": { "input": 3, "output": 15, "cacheRead": 0.15 },
-    "commandcode/gpt-6.2-sol": { "input": 2, "output": 10, "cacheRead": 0.1 }
+  "providers": {   // merged over the built-in ones
+    "acme": {
+      "api": "openai-completions", "baseUrl": "https://api.acme.ai/v1", "key": "ACME_API_KEY",
+      "quirks": { "sessionHeader": true },
+      "models": {
+        "acme-large": {
+          "context": 1000000, "maxOutput": 128000, "images": true,
+          "efforts": { "low": "low", "high": "hard" },
+          "price": { "input": 1, "output": 5, "cacheRead": 0.1 }, "tierPrices": { "flex": { "input": 0.5, "output": 2.5 } },
+          "extraBody": { "some_field": 1 }
+        }
+      }
+    }
   }
 }
 ```
-- A reviewer's **shorthand is its key** (`ds-old`, `sol-old`, `hydrogen-old`, `qwen4-old`, `glm-old`, `terra-old`, `luna-old`, `neon-old`, `sol`, `terra`, `glm`, `qwen4`, `ds`, `ds-ultrafast`, `ergo`, `mimo-pro`, `mimo-flash`, `hy4`, `hy4-flash`, `opus`). Add more by adding keys.
-- `env` lists the `keys.env` entries passed to that reviewer's process, and only those.
-- `efforts` (optional): the effort levels the reviewer offers, lightest first, from the kind's (`pi`: off, minimal, low, medium, high, xhigh, max; `claude`: low to max). Without it, all of the kind's. A run may use another level than the configured `thinking`/`effort` with a **reviewer spec** `<shorthand>@<effort>` (e.g. `sol@high`) wherever a shorthand is taken (`--reviewer`, `--models`); the level must be one the reviewer offers, and `run_started` records the config with it applied. The lists come from the effort probes in INFRA_FINDINGS §4 (levels that make no difference are left out); for a Pi model declared in BobarCode's `models.json`, the list must be exactly the levels its `thinkingLevelMap` maps, since Pi clamps the others (every default reviewer on such a model has one; a test checks they match).
-- `hidden: true` (optional): left out of the reviewer picker (§8c, §11), e.g. the `*-old` ones; it can still be named.
+**How it's read:** `ConfigFile` is the file's shape. `ConfigResolver` merges its `providers` over the built-in ones (`src/Bobar.Core/Config/providers.json`, same format) and resolves each reviewer to a `ReviewerConfig` (kind, provider, model, effort, env...), which is what the code uses and what `run_started` records. Objects merge field by field, `null` removes, anything else (lists too) replaces. Built-in prices and models are never copied into the user's file, so they improve with BobarCode. An unknown field in a reviewer, provider or model is an error.
+
+**Reviewers:**
+- A reviewer's **shorthand is its key**. A new config.json has four (`opus`, `ds`, `sol`, `glm`); this spec's other examples (`ds-old`, `sol-old`...) are in `scripts/smoke-config.json`.
+- `model` is `<provider>/<model id>`, split at the first slash.
+- `effort` (optional): default `medium` if the model offers it, else `high`. A run may use another level with a **reviewer spec** `<shorthand>@<effort>` (e.g. `sol@high`) wherever a shorthand is taken (`--reviewer`, `--models`); the level must be one the model offers, and `run_started` records the config with it applied.
+- `hidden: true` (optional): left out of the reviewer picker (§8c, §11); it can still be named.
 - `incremental: true` (optional, any kind; experimental): the reviewer returns one finding per reply and is resumed for the next (§5, "Incremental reviewers"). For models that won't report a finding until they're nearly done.
-- `serviceTier` (Pi only, optional), e.g. `"flex"`: the provider's service tier, set by a small Pi extension (INFRA_FINDINGS §3). Its prices are keyed `provider/model@tier` (e.g. `openrouter/openai/gpt-6.2-sol@flex`); without such a key the cost is unknown, never the standard price.
-- `reviewerInstructions` is your standing taste for every review, in every repo (empty by default). It goes into the reviewer prompt as its own section, which says the repo's `CLAUDE.md` / `AGENTS.md` wins on conflict. Project-specific rules belong there, not here: the author reads them too. It is also where you say which kinds of findings you want to decide yourself (e.g. "Ask me about anything that changes a public API"): the reviewer marks those `askUser` (§5a), and only those. The GUI's Settings window edits this field; the rest of the file is edited by hand (Settings → "Open config file").
+- `serviceTier` (Pi only, optional), e.g. `"flex"`: the provider's service tier, set by a small Pi extension (INFRA_FINDINGS §3). It is priced by the model's `tierPrices`; without one the cost is unknown, never the standard price.
+
+**Providers:**
+- `api`: `openai-completions`, `openai-responses`, `anthropic-messages` or `google`, called through Pi; or `claude-code`, the CLI. Built-in providers without a `baseUrl` are ones Pi knows: its URL and model catalog apply, and ours only adds or overrides. Any other needs `api`, `baseUrl` and every model declared (Pi would give an undeclared one the first model's settings).
+- `key`: the `keys.env` entry with the API key; `env`: more entries, for a provider that needs several. The reviewer's process gets those and only those.
+- `command`: the executable instead of `claude` or `pi` on PATH.
+- `quirks` (also per model): `sessionHeader`, `developerRole`, `maxTokensField` (`max_tokens` | `max_completion_tokens`), `effortStyle` (Pi's `thinkingFormat`: `openai`, `openrouter`, `deepseek`...). For a provider Pi doesn't know, every optional field is off by default, since some reject any they don't declare.
+- `pi` (also per model): raw Pi settings (its docs/models-configuration.md), merged over what BobarCode generates. The only part of the format tied to Pi.
+
+**Models:**
+- `context`, `maxOutput`, `images`. On a provider Pi knows, a model with a `context` replaces Pi's entry; without one it only overrides what it names.
+- `efforts`: the levels it offers, lightest first, from off, minimal, low, medium, high, xhigh, max (Claude: low to max). A map gives the value the provider takes for each. A list means they're the same, or, for a model Pi knows, only limits what's offered. `[]`: none. Default: low, medium, high; for a model Pi or Claude Code knows, all. The built-in lists come from the effort probes in INFRA_FINDINGS §4 (levels that make no difference are left out).
+- `price` and `tierPrices`: USD per 1M tokens; sources and caveats in INFRA_FINDINGS §1.
+- `extraBody`: extra top-level request fields (OpenAI-style APIs), e.g. OpenRouter's `provider` routing.
+
+**Old files:** a config.json from before 2026-12-25 (reviewers with `kind`/`provider`/`thinking`/`env`, one `prices` table) is converted by `OldConfig` when the CLI or the Settings window first loads it, keeping only what differs from the built-in providers. The original is kept as `config.old-format.json`.
+
+**The rest:**
+- `reviewerInstructions` is your standing taste for every review, in every repo (empty by default). It goes into the reviewer prompt as its own section, which says the repo's `CLAUDE.md` / `AGENTS.md` wins on conflict. Project-specific rules belong there, not here: the author reads them too. It is also where you say which kinds of findings you want to decide yourself (e.g. "Ask me about anything that changes a public API"): the reviewer marks those `askUser` (§5a), and only those. The GUI's Settings window edits this field, and leaves the rest of the file (comments too) as it is; the rest is edited by hand (Settings → "Open config file").
 - A `claude` reviewer on the subscription costs nothing in BobarCode's books. A missing price shows the cost as "unknown", never a guess.
 - `webSearch`: the keys.env entry with the Brave Search API key (`env`), passed to every Pi reviewer, and the USD price per search (`pricePerCall`), added to the reviewer's cost. Without the key, Pi reviewers get `web_fetch` only, and the CLI warns once. With searches but no price, the cost is unknown.
 - The config file is read fresh on every CLI call. The GUI re-reads it when it changes.
@@ -411,10 +425,10 @@ The flags below were verified in Fractory; details, provider quirks and prices a
   --session-dir <pi-sessions>
   [--session <id>]   (round ≥ 2 and repair turn)
 env: PI_CODING_AGENT_DIR=<pi-agent dir>, BOBAR_ROUND=<k>, BOBAR_EARLIER_IDS=<ids, comma-separated>,
-     plus the reviewer's `env` keys
+     plus the provider's `key` and `env` entries (§4)
 ```
 - **Launching:** on Windows `pi` is an npm `.cmd` shim. Resolve it to its `node` + JS entry and spawn that directly; going through `cmd.exe` mangles arguments. On macOS it is a symlink to the JS entry, resolved through the link.
-- **Agent dir:** before each call, write the custom `lithos` provider (`models.json`, copied from Fractory's `PI_MODELS` in `packages/core/src/workers/pi.ts`) and the retry settings (`settings.json`).
+- **Agent dir:** before each call, write `models.json`, generated from the configured providers (`PiModels`, §4; keys appear only as `$NAME`), the retry settings (`settings.json`) and our extensions.
 - **Streaming:** Pi reviewers stream (§5). `report_finding` comes from a small extension that BobarCode writes into the agent dir (`PiReviewer.ReportExtension`), loaded with `-e` through Pi's own extension API (`pi.registerTool`). Explicit `-e` paths load despite `--no-extensions`. The tool writes nothing: it validates and numbers the finding and returns it in `details`. The adapter picks it up from the successful `tool_execution_end` events in the stream, and the engine writes it, redacted, to `findings.jsonl`. Pi has no `write` tool here.
 - **Output:** the final message is `DONE`. A Pi reviewer that ignores the tool and returns the JSON object instead is still handled (§7): the adapter takes the text of the last assistant `message_end`, strips a code fence if any, and parses it.
 - **Failure:** a last assistant message with `stopReason` `error`, `aborted` or `length` is a failure, even with exit code 0.

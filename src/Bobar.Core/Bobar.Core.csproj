@@ -8,5 +8,7 @@
   <ItemGroup>
     <!-- Pi's agent files (PiReviewer.EnsureAgentDir writes them), read back by their name -->
     <EmbeddedResource Include="Reviewers/Pi/*" LogicalName="Pi/%(Filename)%(Extension)" />
+    <!-- The built-in providers and the config.json a new user gets (ConfigStore) -->
+    <EmbeddedResource Include="Config/*.json" LogicalName="Config/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

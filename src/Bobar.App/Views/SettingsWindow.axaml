@@ -16,7 +16,7 @@
     <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
       <TextBlock Text="Reviewer instructions" FontWeight="Bold" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Added to every review, in every repo. Put rules for one project in that repo's CLAUDE.md or AGENTS.md instead: the reviewer reads them, and so does Claude when it writes the code. They win when the two conflict. Saving rewrites config.json, so comments and unknown keys in it are dropped." />
+                 Text="Added to every review, in every repo. Put rules for one project in that repo's CLAUDE.md or AGENTS.md instead: the reviewer reads them, and so does Claude when it writes the code. They win when the two conflict." />
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
       <TextBlock Foreground="IndianRed" TextWrapping="Wrap" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

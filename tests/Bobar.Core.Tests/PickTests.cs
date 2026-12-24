@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bobar.Core.IO;
 using Bobar.Core.Loop;
 using Bobar.Core.Model;
@@ -17,7 +17,11 @@ public class PickTests
     private static TestEnv EnvWithPi()
     {
         var env = new TestEnv(Clean);
-        env.EditConfig(c => c.Reviewers["pi1"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "p", Model = "m", Thinking = "low", Efforts = ["low", "high"] });
+        env.EditConfig(c =>
+        {
+            c.Providers = (JsonObject)JsonNode.Parse("""{ "p": { "api": "openai-completions", "baseUrl": "http://localhost:1/v1", "models": { "m": { "efforts": ["low", "high"] } } } }""")!;
+            c.Reviewers!["pi1"] = new ReviewerEntry { Model = "p/m", Effort = "low" };
+        });
         return env;
     }
 
@@ -73,7 +77,7 @@ public class PickTests
     public async Task Without_an_efforts_list_every_level_of_the_kind_is_offered()
     {
         using var env = new TestEnv(Clean);
-        Assert.Null(ConfigStore.Load(env.Paths).Reviewers["terra-old"].Efforts); // from Pi's catalog, not models.json
+        Assert.Null(ConfigStore.Load(env.Paths).Reviewers["terra-old"].Efforts); // Pi's catalog knows the model; we declare only its price
         var r = await env.Engine.StartAsync("terra-old@minimal", "Changed line 2.", env.Repo.Dir, CancellationToken.None);
         Assert.Equal("minimal", RunReader.LoadState(env.Run(r)).Started!.ReviewerConfig.Thinking);
     }
@@ -88,49 +92,6 @@ public class PickTests
         Assert.Equal("max", started.Discussers[1].Config.Effort);
         var dup = await env.Engine.DiscussStartAsync(["opus@low", "opus@max"], "Which?", "q", null, 2, CancellationToken.None);
         Assert.Contains("'opus' is listed more than once", dup.Body);
-    }
-
-    [Fact]
-    public void Config_rejects_unknown_efforts_and_at_signs()
-    {
-        static string Error(string reviewers)
-            => Assert.Throws<ConfigException>(() => ConfigStore.Parse($"{{ \"reviewers\": {{ {reviewers} }} }}", "config.json")).Message;
-        Assert.Contains("lists effort 'off', which a claude reviewer doesn't have", Error("\"o\": { \"kind\": \"claude\", \"model\": \"opus\", \"efforts\": [\"off\", \"low\"] }"));
-        Assert.Contains("'@' is reserved", Error("\"a@b\": { \"kind\": \"claude\", \"model\": \"opus\" }"));
-    }
-
-    [Fact]
-    public void Default_config_hides_the_old_reviewers_and_writes_hidden_only_when_set()
-    {
-        var cfg = AppConfig.CreateDefault();
-        Assert.All(cfg.Reviewers.Where(r => r.Key.EndsWith("-old")), r => Assert.True(r.Value.Hidden));
-        Assert.All(cfg.Reviewers.Where(r => !r.Key.EndsWith("-old")), r => Assert.False(r.Value.Hidden));
-        var json = JsonSerializer.Serialize(cfg, BobarJson.Indented.AppConfig);
-        Assert.Equal(cfg.Reviewers.Count(r => r.Value.Hidden), json.Split("\"hidden\": true").Length - 1);
-        Assert.DoesNotContain("\"hidden\": false", json);
-        // Every default efforts list is valid for its kind (Parse validates).
-        ConfigStore.Parse(json, "config.json");
-    }
-
-    [Fact]
-    public void Default_efforts_match_the_bundled_thinking_maps()
-    {
-        // Pi clamps a level its model's thinkingLevelMap doesn't map, so a declared model's efforts must be exactly the mapped ones.
-        var maps = new Dictionary<string, List<string>>();
-        using var doc = JsonDocument.Parse(PiReviewer.Models);
-        foreach (var prov in doc.RootElement.GetProperty("providers").EnumerateObject())
-            foreach (var m in prov.Value.GetProperty("models").EnumerateArray())
-                if (m.TryGetProperty("thinkingLevelMap", out var map))
-                    maps[$"{prov.Name}/{m.GetProperty("id").GetString()}"] = map.EnumerateObject().Where(l => l.Value.ValueKind == JsonValueKind.String).Select(l => l.Name).ToList();
-        var checkedCount = 0;
-        foreach (var (name, r) in AppConfig.CreateDefault().Reviewers.Where(r => r.Value.Kind == ReviewerKinds.Pi))
-        {
-            if (!maps.TryGetValue($"{r.Provider}/{r.Model}", out var mapped)) continue; // from Pi's own catalog
-            Assert.True(r.Efforts is not null, $"{name} needs an efforts list");
-            Assert.Equal(mapped, r.Efforts);
-            checkedCount++;
-        }
-        Assert.True(checkedCount >= 15);
     }
 
     // ───────────────────────────── pick ─────────────────────────────
@@ -219,7 +180,7 @@ public class PickTests
         using var env = new TestEnv(Clean);
         env.EditConfig(c =>
         {
-            foreach (var r in c.Reviewers.Values) r.Hidden = true;
+            foreach (var r in c.Reviewers!.Values) r.Hidden = true;
             c.Reviewers["opus"].Hidden = false;
         });
         var r = await env.Engine.PickAsync("bdiscuss", multi: true, CancellationToken.None);

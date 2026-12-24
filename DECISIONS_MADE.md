@@ -54,8 +54,8 @@ Judgement calls made while building BobarCode from `spec.md`, per milestone: the
 
 **Config**
 - `reviewerTimeoutMinutes` is a double (tests use fractions of a minute).
-- Reviewers can have an optional `command` (path or name of the `pi`/`claude` executable).
-- The config is validated on load (known kinds, a model, a provider for Pi) with a clear error.
+- A provider can have a `command` (path or name of the `pi`/`claude` executable).
+- The config is validated on load, with a clear error (`ConfigResolver`).
 
 ## M2: real reviewers
 
@@ -63,7 +63,7 @@ Judgement calls made while building BobarCode from `spec.md`, per milestone: the
 - **reviewer.jsonl gets BobarCode marker lines** (`{"bobar":"call",…}` with kind, run/repair and argv; `{"bobar":"exit",…}` with exit code, duration and a stderr tail) around each process's raw stream. Argv holds no secrets (keys go in env).
 - **Child env:** the Anthropic trio and *every* `keys.env` name are removed from the inherited env; then only the reviewer's `env` entries are added back. A listed key missing from `keys.env` fails the call at once (not retried) with a message naming it. Claude children get no `keys.env` values at all.
 - **Pi launcher:** `command` (default `pi`) is resolved to `pi.cmd` on PATH, and the JS entry is read from the shim (`%dp0%\…\cli.js`); `node.exe` next to the shim wins over `node` on PATH. `command` may also point straight at a `.cmd` or `.js`. On macOS `pi` is found on PATH and followed through its symlink to the JS entry; `node` next to the link wins.
-- **Pi agent dir** `settings.json`/`models.json` are rewritten only when their content differs. Their content (`models.json` copied from Fractory's `PI_MODELS`) and the extensions' JS are files in `src/Bobar.Core/Reviewers/Pi/`, embedded in Bobar.Core. *Change:* those files.
+- **Pi agent dir** `settings.json`/`models.json` are rewritten only when their content differs. `models.json` is generated from the configured providers (`PiModels`); `settings.json` and the extensions' JS are files in `src/Bobar.Core/Reviewers/Pi/`, embedded in Bobar.Core.
 - **Pi output parsing** is lenient (code fence or prose around the JSON is stripped) before validation; a non-JSON final message goes to the repair turn.
 - **Transient (retried once by the CLI):** text matching 429/5xx/overloaded/rate limit/network errors, unless it also matches quota/billing/auth (402, `insufficient_quota`, 401/403, invalid key). Applies to Pi `stopReason=error`, a Pi/Claude process that ends without a terminal event (by its stderr), and Claude error results with a 5xx status. *Change:* `CliReviewer.IsTransient`.
 - **Claude quota:** a `rate_limit_event` with a non-`allowed*` status counts as quota only if neither `isUsingOverage` nor `overageStatus == "allowed"`; the call isn't killed for it, but if it then fails, the error is "Claude quota exhausted until <local time>", never retried. 429 / "usage limit|rate limit|limit reached|spend limit" in an error result is also quota.
@@ -112,7 +112,7 @@ Judgement calls made while building BobarCode from `spec.md`, per milestone: the
 
 - **One global `reviewerInstructions` string in config.json, no per-repo `bobar.json`.** Project rules go in the repo's `CLAUDE.md` / `AGENTS.md`, which the reviewer is already told to read and the author reads too; a `bobar.json` would be a second, reviewer-only copy of them. The global field is for taste that follows the user across repos. It's empty by default, so no design bias ships to everyone. *Change:* `AppConfig.ReviewerInstructions`, `PromptBuilder`.
 - **Read fresh each round** (like the rest of config.json), not frozen in `run_started`. Each round's `prompt.md` records what was sent. Resumed rounds (≥ 2) repeat the current instructions and say they replace earlier ones (or, when cleared, that there are none now), so an edit mid-run still takes effect next round.
-- **A Settings window edits only this field** (a multi-line text box, which is painful as a JSON string). Everything else is still edited through "Open config". Saving reloads and validates config.json first and refuses to overwrite a broken file; it rewrites the file from the parsed config. The box shows "e.g. Prefer lightweight designs." as a placeholder, not as a value.
+- **A Settings window edits only this field** (a multi-line text box, which is painful as a JSON string). Everything else is still edited through "Open config". Saving reloads and validates config.json first and refuses to overwrite a broken file; it replaces only that value in the text, so comments and formatting survive. The box shows "e.g. Prefer lightweight designs." as a placeholder, not as a value.
 - **Built-in "later rounds" line:** from round 2 on, the prompt says new findings should be as serious as round-1 ones, and that problems the fixes introduced still count. Prompted by a run where `ds` raised new, ever smaller edge cases in all 5 rounds. Not configurable: it's about review quality, not taste.
 
 ## After M4: Summary table
@@ -197,3 +197,13 @@ Planned in `bdiscuss-plan.md` (reviewed with terra), with the user's decisions m
 - **A separate stream, not part of `review stream`:** that one ends with each round's review, while the user often answers when the author is busy fixing. One `review answers` covers the whole loop.
 - **It records nothing.** The next result repeats the answers and records `answers_delivered`, so a killed or never-armed Monitor loses nothing and §5 is unchanged. The costs: the GUI says "The author has your answer" only after that result, and a fix the author applied early still counts as a fix of the later round, which can add one round.
 - **Every reviewer reads the snapshot**, not only streaming ones: Claude reviewers used to read the live working tree, so a fix the author applied on an early answer could change files under them. The cost: a checkout per round, and Claude no longer sees ignored files, LFS content or submodules (Pi never did).
+
+## Providers in config (2026-12-25)
+
+- **Providers and models are config, not code**, so others can use theirs without patching BobarCode. The format is ours, not Pi's, so Pi can be replaced later; only the `pi` escape hatch depends on it.
+- **The user's file holds only differences** from the built-in `Config/providers.json`. Before, every default price was copied into it and went stale.
+- **A new user gets four reviewers**, not every model we've tried: most would be ones they have no key for. The full list moved to `scripts/smoke-config.json`.
+- **Old files are converted on disk**, not supported side by side. Two reviewers of one provider with different `env` or `command` can't be converted (they belong to the provider now): that's an error, and the file is left alone.
+- **`ReviewerConfig` kept its shape**, since past runs and the leaderboard's identities are built on it.
+- **Cost stays unknown for models only Pi's catalog knows**: its prices have been wrong before (INFRA_FINDINGS §1).
+- **Pi is still found on PATH.** Bundling its standalone build is a separate step.

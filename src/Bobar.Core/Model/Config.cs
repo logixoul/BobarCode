@@ -2,7 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace Bobar.Core.Model;
 
-/// <summary>%APPDATA%\BobarCode\config.json (§4). Read fresh on every CLI call.</summary>
+/// <summary>config.json (§4) resolved against the built-in providers: what the code works with. Read fresh on every CLI call.
+/// The file's own shape is <see cref="ConfigFile"/>.</summary>
 public sealed class AppConfig
 {
     public int MaxRounds { get; set; } = 5;
@@ -13,61 +14,13 @@ public sealed class AppConfig
     /// reviewer prompt. Project-specific rules belong in the repo's CLAUDE.md / AGENTS.md, which win on conflict.</summary>
     public string ReviewerInstructions { get; set; } = "";
     public Dictionary<string, ReviewerConfig> Reviewers { get; set; } = new();
-    /// <summary>USD per 1M tokens, keyed "provider/model".</summary>
+    /// <summary>The built-in providers with the user's merged over them.</summary>
+    public Dictionary<string, ProviderEntry> Providers { get; set; } = new();
+    /// <summary>USD per 1M tokens, keyed "provider/model" ("provider/model@tier" on a service tier), from the providers' models.</summary>
     public Dictionary<string, Price> Prices { get; set; } = new();
     /// <summary>Web search for Pi reviewers (Brave Search API). Claude reviewers use their built-in WebSearch.</summary>
     /// <summary>A config without a webSearch section gets the default price; a section without pricePerCall has none (searches then make the cost unknown).</summary>
     public WebSearchConfig WebSearch { get; set; } = new() { PricePerCall = 0.005 };
-
-    public static AppConfig CreateDefault() => new()
-    {
-        Reviewers = new()
-        {
-            ["ds-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "lithos", Model = "deepseek-ai/DeepSeek-V4.1-Flash-ultra", Thinking = "high", Env = ["LITHOS_API_KEY"], Efforts = ["off", "low", "high", "max"] },
-            ["sol-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6.2-sol", Thinking = "medium", Env = ["OPENROUTER_API_KEY"], Efforts = ["low", "medium", "high", "xhigh", "max"] },
-            ["hydrogen-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "google/gemini-4-hydrogen", Thinking = "medium", Env = ["OPENROUTER_API_KEY"], Efforts = ["low", "medium", "high"] },
-            ["qwen4-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "qwen/qwen4-max", Thinking = "high", Env = ["OPENROUTER_API_KEY"], Efforts = ["minimal", "low", "medium", "high", "xhigh"] },
-            ["glm-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "z-ai/glm-5.3", Thinking = "high", Env = ["OPENROUTER_API_KEY"], Efforts = ["low", "high", "max"] },
-            ["terra-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6.1-terra", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
-            ["luna-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "openai/gpt-6-luna", Thinking = "medium", Env = ["OPENROUTER_API_KEY"] },
-            ["neon-old"] = new ReviewerConfig { Hidden = true, Kind = ReviewerKinds.Pi, Provider = "openrouter", Model = "google/gemini-4-neon", Thinking = "medium", Env = ["OPENROUTER_API_KEY"], Efforts = ["low", "medium", "high"] },
-            ["sol"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "gpt-6.2-sol", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["low", "medium", "high", "xhigh"] },
-            ["terra"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "gpt-6.1-terra", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["low", "medium", "high", "xhigh", "max"] },
-            ["glm"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "zai-org/GLM-5.3", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["low", "medium", "high", "xhigh", "max"] },
-            ["qwen4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "Qwen/Qwen4-Max", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["low", "medium", "high"] },
-            ["ds"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "deepseek/deepseek-v4.1-flash-fast", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["low", "high", "max"] },
-            ["ds-ultrafast"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "deepseek/deepseek-v4.1-flash-ultrafast", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["low", "high", "max"] },
-            ["ergo"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "amazon/ergo-1.0", Thinking = "medium", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["low", "medium", "high"] },
-            ["mimo-pro"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "xiaomi/mimo-v2.6-pro", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["off", "high"] },
-            ["mimo-flash"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "xiaomi/mimo-v2.6-flash", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["off", "high"] },
-            ["hy4"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "tencent/hy4", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["high"] },
-            ["hy4-flash"] = new ReviewerConfig { Kind = ReviewerKinds.Pi, Provider = "commandcode", Model = "tencent/hy4-flash", Thinking = "high", Env = ["COMMAND_CODE_API_KEY"], Efforts = ["off", "high"] },
-            ["opus"] = new ReviewerConfig { Kind = ReviewerKinds.Claude, Model = "opus", Effort = "medium", Efforts = ["low", "medium", "high", "xhigh", "max"] },
-        },
-        Prices = new()
-        {
-            ["lithos/deepseek-ai/DeepSeek-V4.1-Flash-ultra"] = new Price { Input = 0.35, Output = 1.4, CacheRead = 0.007 },
-            ["openrouter/openai/gpt-6.2-sol"] = new Price { Input = 2, Output = 10, CacheRead = 0.1, CacheWrite = 2.5 },
-            ["openrouter/google/gemini-4-hydrogen"] = new Price { Input = 1.5, Output = 7.5, CacheRead = 0.075 },
-            ["openrouter/qwen/qwen4-max"] = new Price { Input = 1.425, Output = 4.275, CacheRead = 0.07125 },
-            ["openrouter/z-ai/glm-5.3"] = new Price { Input = 1.4, Output = 4.4, CacheRead = 0.26 },
-            ["openrouter/openai/gpt-6.1-terra"] = new Price { Input = 1, Output = 5, CacheRead = 0.05, CacheWrite = 1.25 },
-            ["openrouter/openai/gpt-6-luna"] = new Price { Input = 0.1, Output = 0.5, CacheRead = 0.01, CacheWrite = 0.125 },
-            ["openrouter/google/gemini-4-neon"] = new Price { Input = 3, Output = 15, CacheRead = 0.15 },
-            // Command Code Pro: the plan's per-token credit rates (DeepSeek at its peak price; off-peak is half).
-            ["commandcode/gpt-6.2-sol"] = new Price { Input = 2, Output = 10, CacheRead = 0.1, CacheWrite = 2.5 },
-            ["commandcode/gpt-6.1-terra"] = new Price { Input = 1, Output = 5, CacheRead = 0.05, CacheWrite = 1.25 },
-            ["commandcode/zai-org/GLM-5.3"] = new Price { Input = 1.4, Output = 4.4, CacheRead = 0.26 },
-            ["commandcode/Qwen/Qwen4-Max"] = new Price { Input = 1.5, Output = 4.5, CacheRead = 0.075, CacheWrite = 1.875 },
-            ["commandcode/deepseek/deepseek-v4.1-flash-fast"] = new Price { Input = 0.32, Output = 1.16, CacheRead = 0.032 },
-            ["commandcode/deepseek/deepseek-v4.1-flash-ultrafast"] = new Price { Input = 1.2, Output = 4.8, CacheRead = 0.024 },
-            ["commandcode/amazon/ergo-1.0"] = new Price { Input = 1, Output = 3, CacheRead = 0.03, CacheWrite = 1.25 },
-            ["commandcode/xiaomi/mimo-v2.6-pro"] = new Price { Input = 0.435, Output = 0.87, CacheRead = 0.0036 },
-            ["commandcode/xiaomi/mimo-v2.6-flash"] = new Price { Input = 0.14, Output = 0.28, CacheRead = 0.0028 },
-            ["commandcode/tencent/hy4"] = new Price { Input = 0.834, Output = 2.501, CacheRead = 0.042 },
-            ["commandcode/tencent/hy4-flash"] = new Price { Input = 0.07, Output = 0.281, CacheRead = 0.003 },
-        },
-    };
 }
 
 public static class ReviewerKinds
@@ -101,7 +54,8 @@ public static class ReviewerEfforts
     public static string Spec(string name, string? effort) => string.IsNullOrEmpty(effort) ? name : $"{name}@{effort}";
 }
 
-/// <summary>One reviewer; kind-specific fields are simply optional (kept flat on purpose).</summary>
+/// <summary>One reviewer, resolved from its <see cref="ReviewerEntry"/> and provider. Runs record it (`run_started`), so its
+/// shape must stay readable. Kind-specific fields are simply optional (kept flat on purpose).</summary>
 public sealed class ReviewerConfig
 {
     public string Kind { get; set; } = ReviewerKinds.Pi;
@@ -112,7 +66,7 @@ public sealed class ReviewerConfig
     public string? Thinking { get; set; }
     /// <summary>Claude only: low|medium|high|xhigh|max.</summary>
     public string? Effort { get; set; }
-    /// <summary>keys.env entries passed to this reviewer's process, and only those.</summary>
+    /// <summary>keys.env entries passed to this reviewer's process, and only those (the provider's key first).</summary>
     public List<string> Env { get; set; } = [];
     /// <summary>Optional override of the executable ("pi" / "claude" on PATH by default).</summary>
     public string? Command { get; set; }
@@ -127,12 +81,11 @@ public sealed class ReviewerConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Incremental { get; set; }
     /// <summary>The effort levels the picker offers, lightest first; a `name@effort` spec must use one of them.
-    /// Null: every level of the kind (<see cref="ReviewerEfforts.KindLevels"/>). For Pi models declared in
-    /// BobarCode's models.json, keep it in step with the model's thinkingLevelMap (Pi clamps unmapped levels).</summary>
+    /// Null: every level of the kind (<see cref="ReviewerEfforts.KindLevels"/>). Empty: the model takes no effort.</summary>
     public List<string>? Efforts { get; set; }
 
     /// <summary>The levels this reviewer accepts: <see cref="Efforts"/>, else the kind's.</summary>
-    [JsonIgnore] public IReadOnlyList<string> EffortLevels => Efforts is { Count: > 0 } e ? e : ReviewerEfforts.KindLevels(Kind);
+    [JsonIgnore] public IReadOnlyList<string> EffortLevels => Efforts ?? ReviewerEfforts.KindLevels(Kind);
 
     /// <summary>A copy with <paramref name="effort"/> as its Pi thinking level or Claude effort.</summary>
     public ReviewerConfig WithEffort(string effort)

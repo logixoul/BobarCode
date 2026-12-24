@@ -1,0 +1,20 @@
+{
+  // BobarCode's settings. Every setting is described in the README, under "Configure reviewers".
+  "maxRounds": 5,
+  "reviewerTimeoutMinutes": 30,
+  "openGuiOnDecisions": true,
+  "reviewerInstructions": "",
+
+  // A reviewer is your name for a model at an effort. "model" is "provider/model".
+  // Put each provider's API key in keys.env, next to this file.
+  "reviewers": {
+    "opus": { "model": "claude-code/opus", "effort": "medium" },                     // your Claude Code login, no key
+    "ds": { "model": "commandcode/deepseek/deepseek-v4.1-flash-fast", "effort": "high" },   // COMMAND_CODE_API_KEY
+    "sol": { "model": "commandcode/gpt-6.2-sol", "effort": "medium" },                      // COMMAND_CODE_API_KEY
+    "glm": { "model": "openrouter/z-ai/glm-5.3", "effort": "high" }                         // OPENROUTER_API_KEY
+  },
+
+  // Providers and models BobarCode doesn't know, or changes to those it does.
+  "providers": {
+  }
+}

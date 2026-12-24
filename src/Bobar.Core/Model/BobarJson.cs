@@ -11,7 +11,10 @@ namespace Bobar.Core.Model;
     AllowTrailingCommas = true,
     AllowOutOfOrderMetadataProperties = true,
     PropertyNameCaseInsensitive = true)]
-[JsonSerializable(typeof(AppConfig))]
+[JsonSerializable(typeof(ConfigFile))]
+[JsonSerializable(typeof(Dictionary<string, ProviderEntry>))]
+[JsonSerializable(typeof(System.Text.Json.Nodes.JsonObject))]
+[JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(RunEvent))]
 [JsonSerializable(typeof(ReviewFile))]
 [JsonSerializable(typeof(ResponseFile))]

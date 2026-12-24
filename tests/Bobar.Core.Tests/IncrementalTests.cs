@@ -12,7 +12,7 @@ public class IncrementalTests
     private static TestEnv Env(params (int Round, FakeStep[] Steps)[] rounds)
     {
         var env = new TestEnv(rounds.ToDictionary(r => r.Round, r => (IEnumerable<FakeStep>)r.Steps));
-        env.EditConfig(c => c.Reviewers["fake"] = new ReviewerConfig { Kind = ReviewerKinds.Fake, Model = "fake", Incremental = true });
+        env.EditConfig(c => c.Reviewers!["fake"] = new ReviewerEntry { Model = "fake/fake", Incremental = true });
         return env;
     }
 

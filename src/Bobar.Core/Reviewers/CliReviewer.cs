@@ -10,7 +10,8 @@ namespace Bobar.Core.Reviewers;
 /// <summary>Shared plumbing for the Pi and Claude adapters: env, spawning, raw log, error classes.</summary>
 public static class CliReviewer
 {
-    /// <summary>Never passed to any reviewer child (Claude would bill the API key instead of the subscription).</summary>
+    /// <summary>Never inherited by a reviewer child (Claude would bill the API key instead of the subscription). A Pi reviewer on
+    /// the `anthropic` provider gets the key from keys.env, like any other.</summary>
     public static readonly string[] AnthropicEnv = ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"];
 
     /// <summary>
