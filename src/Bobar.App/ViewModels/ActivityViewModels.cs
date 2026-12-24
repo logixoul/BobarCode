@@ -10,44 +10,45 @@ namespace Bobar.App.ViewModels;
 public enum ActivityScroll { Follow, Top, End }
 
 /// <summary>
-/// Tails a reviewer.jsonl into entries. They are diffed by value on each refresh (the log is append-only),
-/// so unchanged ones keep their view model and with it their expanded state.
+/// Tails a reviewer.jsonl into entries. The log is append-only, so a refresh only adds entries; the earlier ones
+/// keep their view model and with it their expanded state.
 /// </summary>
 public sealed partial class ActivityFeed
 {
-    private string? _log, _stamp;
+    private LogTail? _log;
+    /// <summary>The "no activity" line shown while the log has nothing to show.</summary>
+    private ActivityEntryViewModel? _placeholder;
 
     /// <summary>Raised after the entries changed; the view scrolls as asked (Follow: only if it was at the bottom).</summary>
     public event Action<ActivityScroll>? Changed;
 
     public ObservableCollection<ActivityEntryViewModel> Entries { get; } = [];
 
-    /// <summary>Re-reads the log if it changed. Raises <see cref="Changed"/> when the entries changed.</summary>
+    /// <summary>Reads what was added to the log. Raises <see cref="Changed"/> when the entries changed.</summary>
     public void Refresh(string log, string noActivity, ActivityScroll scroll = ActivityScroll.Follow)
     {
-        _log = log;
-        var f = new FileInfo(log);
-        var stamp = f.Exists ? $"{log}:{f.Length}:{f.LastWriteTimeUtc.Ticks}" : $"{log}:-";
-        if (stamp == _stamp) return;
-        _stamp = stamp;
-
-        var text = RunFiles.ReadShared(log);
-        List<ReviewerActivity> keys = string.IsNullOrEmpty(text) ? [new(ActivityKind.Info, noActivity)] : [.. ReviewerLogFormatter.Parse(text)];
-        for (var i = 0; i < keys.Count; i++)
+        if (_log?.Path != log)
         {
-            if (i < Entries.Count && Equals(Entries[i].Activity, keys[i])) continue;
-            var item = new ActivityEntryViewModel(keys[i]);
-            if (i < Entries.Count) Entries[i] = item;
-            else Entries.Add(item);
+            Clear();
+            _log = new LogTail(log);
         }
-        while (Entries.Count > keys.Count) Entries.RemoveAt(Entries.Count - 1);
+        var added = ReviewerLogFormatter.Parse(_log.ReadNew()).Select(a => new ActivityEntryViewModel(a)).ToList();
+        if (added.Count == 0)
+        {
+            if (Entries.Count > 0 && (_placeholder is null || _placeholder.Text == noActivity)) return;
+            added.Add(new ActivityEntryViewModel(new(ActivityKind.Info, noActivity)));
+        }
+        if (_placeholder is not null) Entries.Clear();
+        _placeholder = added is [{ Text: var text }] && text == noActivity ? added[0] : null;
+        foreach (var e in added) Entries.Add(e);
         Changed?.Invoke(scroll);
     }
 
     /// <summary>Forgets everything, e.g. before showing another log.</summary>
     public void Clear()
     {
-        _log = _stamp = null;
+        _log = null;
+        _placeholder = null;
         Entries.Clear();
     }
 
@@ -60,7 +61,7 @@ public sealed partial class ActivityFeed
     }
 
     /// <summary>The log shown, as plain text with details expanded, for the clipboard (Copy log).</summary>
-    public string PlainText() => _log is null ? "" : ReviewerLogFormatter.Render(RunFiles.ReadShared(_log) ?? "") + '\n';
+    public string PlainText() => _log is null ? "" : ReviewerLogFormatter.Render(RunFiles.ReadShared(_log.Path) ?? "") + '\n';
 }
 
 /// <summary>One activity line; when it has a detail, a click on it shows or hides that detail.</summary>

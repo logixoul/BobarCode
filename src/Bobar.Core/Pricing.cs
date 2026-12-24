@@ -1,3 +1,4 @@
+using Bobar.Core.IO;
 using Bobar.Core.Model;
 
 namespace Bobar.Core;
@@ -26,19 +27,25 @@ public static class Pricing
                 + u.CacheWrite * (p.CacheWrite ?? p.Input)) / 1_000_000d
                + webSearches * (pricePerSearch ?? 0);
     }
+}
 
-    /// <summary>
-    /// What the round in progress has cost so far, from its reviewer.jsonl (the GUI tails it). Pi only: it logs
-    /// usage per message. Null for other kinds or an unknown price. Includes attempts that were retried, which the
-    /// final ReviewReceived cost doesn't.
-    /// </summary>
-    public static double? LiveCost(ReviewerConfig reviewer, string reviewerLog, IReadOnlyDictionary<string, Price> prices, double? pricePerSearch = null)
+/// <summary>
+/// What the round in progress has cost so far, from its reviewer.jsonl (the GUI tails it). Pi only: it logs
+/// usage per message. Null for other kinds or an unknown price. Includes attempts that were retried, which the
+/// final ReviewReceived cost doesn't.
+/// </summary>
+public sealed class LiveCost(ReviewerConfig reviewer, string reviewerLog)
+{
+    private readonly LogTail _log = new(reviewerLog);
+    private readonly Reviewers.PiStream _stream = new();
+
+    /// <summary>Takes in what was logged since the last call.</summary>
+    public double? Update(IReadOnlyDictionary<string, Price> prices, double? pricePerSearch = null)
     {
         if (reviewer.Kind != ReviewerKinds.Pi) return null;
-        var stream = new Reviewers.PiStream();
-        foreach (var raw in reviewerLog.Split('\n'))
-            if (Reviewers.CliReviewer.ParseLine(raw.TrimEnd('\r')) is { } o)
-                stream.Record(o);
-        return Cost(reviewer, stream.Models, stream.Usage, prices, stream.WebSearches, pricePerSearch);
+        foreach (var line in _log.ReadNew())
+            if (Reviewers.CliReviewer.ParseLine(line.TrimEnd('\r')) is { } o)
+                _stream.Record(o);
+        return Pricing.Cost(reviewer, _stream.Models, _stream.Usage, prices, _stream.WebSearches, pricePerSearch);
     }
 }

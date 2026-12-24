@@ -138,9 +138,11 @@ public static class ReviewerLogFormatter
     }
 
     /// <summary>The whole file as activities. Non-JSON lines (shouldn't happen) are shown as they are.</summary>
-    public static IEnumerable<ReviewerActivity> Parse(string fileText)
+    public static IEnumerable<ReviewerActivity> Parse(string fileText) => Parse(fileText.Split('\n'));
+
+    public static IEnumerable<ReviewerActivity> Parse(IEnumerable<string> lines)
     {
-        foreach (var raw in fileText.Split('\n'))
+        foreach (var raw in lines)
         {
             var line = raw.TrimEnd('\r');
             if (line.Length == 0) continue;

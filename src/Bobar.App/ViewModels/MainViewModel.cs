@@ -24,7 +24,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, RunItemViewModel> _byId = new();
     private readonly DispatcherTimer _timer;
     private FileSystemWatcher? _watcher;
-    private bool _refreshQueued;
+    private volatile bool _refreshQueued;
+    private static readonly TimeSpan RefreshDelay = TimeSpan.FromMilliseconds(200);
     private DateTime _keysStamp = DateTime.MinValue;
     private string? _pendingSelect;
 
@@ -274,15 +275,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void OnFsEvent(object? sender, FileSystemEventArgs e)
+    /// <summary>A streaming reviewer writes tens of times a second, so events are gathered into one refresh per
+    /// <see cref="RefreshDelay"/>, below input's priority: the window has to stay responsive meanwhile.</summary>
+    private async void OnFsEvent(object? sender, FileSystemEventArgs e)
     {
         if (_refreshQueued) return;
         _refreshQueued = true;
+        await Task.Delay(RefreshDelay).ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
             _refreshQueued = false;
             Refresh();
-        });
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>Re-reads changed runs, re-sorts the list, and updates the selected run.</summary>

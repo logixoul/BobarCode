@@ -49,7 +49,7 @@ public static class SummaryTable
     /// <param name="rounds">review.json / response.json per round, for finding titles and per-finding actions (may be empty).</param>
     /// <param name="now">For live elapsed times.</param>
     /// <param name="lastActivity">Last reviewer activity in the round in progress (reviewer.jsonl's mtime).</param>
-    /// <param name="liveCost">What the round in progress has cost so far (<see cref="Pricing.LiveCost"/>), when known.</param>
+    /// <param name="liveCost">What the round in progress has cost so far (<see cref="LiveCost"/>), when known.</param>
     /// <param name="decisions">decisions.json (with the answers given during the loop, <see cref="UserQuestions.MergedWith"/>), for each finding's "You decided" line.</param>
     /// <param name="live">The last round's streamed findings and declared verdicts (<see cref="LiveRound.Load"/>), while it's not settled.</param>
     /// <param name="laneActivity">A parallel review: each lane's last reviewer activity in the round in progress (instead of <paramref name="lastActivity"/>).</param>

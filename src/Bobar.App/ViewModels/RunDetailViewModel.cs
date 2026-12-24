@@ -188,37 +188,26 @@ public sealed partial class RunDetailViewModel(MainViewModel main, RunPaths run)
         return f.Exists ? f.Length : 0;
     }
 
-    private (string Path, long Length, IReadOnlyDictionary<string, Price>? Prices, double? Cost) _live;
+    private readonly Dictionary<string, LiveCost> _liveCosts = [];
 
-    /// <summary>The round in progress's cost so far, recomputed only when its reviewer.jsonl grew or the prices were reloaded.</summary>
-    private double? LiveCost(RunState s)
+    private double? CostSoFar(ReviewerConfig cfg, string log)
     {
-        if (s.Phase != RunPhase.Reviewing || s.CurrentRound is not { } r || s.Started?.ReviewerConfig is not { Kind: ReviewerKinds.Pi } cfg) return null;
-        var f = new FileInfo(Paths.Round(r.Number).ReviewerLog);
-        if (!f.Exists) return null;
-        var prices = main.Prices;
-        if (_live.Path != f.FullName || _live.Length != f.Length || !ReferenceEquals(_live.Prices, prices))
-            _live = (f.FullName, f.Length, prices, Pricing.LiveCost(cfg, RunFiles.ReadShared(f.FullName) ?? "", prices, main.PricePerSearch));
-        return _live.Cost;
+        if (!_liveCosts.TryGetValue(log, out var c)) _liveCosts[log] = c = new LiveCost(cfg, log);
+        return c.Update(main.Prices, main.PricePerSearch);
     }
 
-    private readonly Dictionary<string, (long Length, IReadOnlyDictionary<string, Price>? Prices, double? Cost)> _laneLive = [];
+    /// <summary>The round in progress's cost so far (Pi only).</summary>
+    private double? LiveCost(RunState s)
+        => s.Phase == RunPhase.Reviewing && s.CurrentRound is { } r && s.Started?.ReviewerConfig is { Kind: ReviewerKinds.Pi } cfg
+            ? CostSoFar(cfg, Paths.Round(r.Number).ReviewerLog) : null;
 
     /// <summary>A parallel review: the cost so far of each Pi lane still reviewing in the round in progress.</summary>
     private Dictionary<string, double> LaneCosts(RunState s)
     {
         var costs = new Dictionary<string, double>();
         if (s.Phase != RunPhase.Reviewing || s.CurrentRound is not { } r) return costs;
-        var prices = main.Prices;
         foreach (var lane in r.Lanes.Where(l => !r.LaneDone(l)))
-        {
-            var cfg = s.Started!.ConfigOf(lane);
-            var f = new FileInfo(Paths.Round(r.Number, lane).ReviewerLog);
-            if (cfg.Kind != ReviewerKinds.Pi || !f.Exists) continue;
-            if (!_laneLive.TryGetValue(f.FullName, out var c) || c.Length != f.Length || !ReferenceEquals(c.Prices, prices))
-                _laneLive[f.FullName] = c = (f.Length, prices, Pricing.LiveCost(cfg, RunFiles.ReadShared(f.FullName) ?? "", prices, main.PricePerSearch));
-            if (c.Cost is { } v) costs[lane] = v;
-        }
+            if (CostSoFar(s.Started!.ConfigOf(lane), Paths.Round(r.Number, lane).ReviewerLog) is { } v) costs[lane] = v;
         return costs;
     }
 

@@ -401,14 +401,26 @@ public class SummaryTests
         var prices = new Dictionary<string, Price> { ["lithos/m"] = new Price { Input = 1, Output = 10 } };
         static string End(int input, int output) =>
             """{"type":"message_end","message":{"role":"assistant","provider":"lithos","model":"m","usage":{"input":""" + input + ""","output":""" + output + "}}}";
-        // A message from a first attempt, BobarCode's call marker for the retry, the retry's message, then a
-        // user message_end (not counted) and a half-written last line (skipped).
-        var log = string.Join("\n", End(100_000, 1_000), """{"bobar":"call","what":"review","kind":"pi"}""", End(200_000, 2_000),
-            """{"type":"message_end","message":{"role":"user"}}""", """{"type":"message_en""");
-        var live = Pricing.LiveCost(cfg, log, prices);
-        Assert.Equal(0.33, live!.Value, 6);
-        Assert.Null(Pricing.LiveCost(cfg, log, new Dictionary<string, Price>()));
-        Assert.Null(Pricing.LiveCost(new ReviewerConfig { Kind = ReviewerKinds.Claude, Model = "opus" }, log, prices));
+        var log = Path.Combine(Path.GetTempPath(), "bobar-test-log-" + Guid.NewGuid().ToString("N")[..8] + ".jsonl");
+        double? live;
+        try
+        {
+            var cost = new LiveCost(cfg, log);
+            Assert.Equal(0, cost.Update(prices)); // no log yet
+            // A message from a first attempt, BobarCode's call marker for the retry, the retry's message, then a
+            // user message_end (not counted) and a half-written last line (not read until it's whole).
+            var last = End(100_000, 0);
+            File.WriteAllText(log, string.Join("\n", End(100_000, 1_000), """{"bobar":"call","what":"review","kind":"pi"}""", End(200_000, 2_000),
+                """{"type":"message_end","message":{"role":"user"}}""", last[..20]));
+            live = cost.Update(prices);
+            Assert.Equal(0.33, live!.Value, 6);
+            Assert.Equal(0.33, cost.Update(prices)!.Value, 6);
+            Assert.Null(cost.Update(new Dictionary<string, Price>()));
+            Assert.Null(new LiveCost(new ReviewerConfig { Kind = ReviewerKinds.Claude, Model = "opus" }, log).Update(prices));
+            File.AppendAllText(log, last[20..] + "\n");
+            Assert.Equal(0.43, cost.Update(prices)!.Value, 6);
+        }
+        finally { File.Delete(log); }
 
         var events = new List<RunEvent>
         {

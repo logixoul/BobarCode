@@ -438,7 +438,7 @@ claude -p --output-format stream-json --verbose --model <m> --effort <e>
 
 **Timeout:** `reviewerTimeoutMinutes` kills the process tree, which is an error.
 
-**Cost** = tokens × `prices["<provider>/<model>"]`, computed by the CLI. Vendor-reported cost is ignored. While a Pi round is in progress, the GUI shows its cost so far (`Pricing.LiveCost`: the per-message usage in that round's `reviewer.jsonl` × the same price table, retried attempts included) in the round's row and in the total. Display only, never recorded.
+**Cost** = tokens × `prices["<provider>/<model>"]`, computed by the CLI. Vendor-reported cost is ignored. While a Pi round is in progress, the GUI shows its cost so far (`LiveCost`: the per-message usage in that round's `reviewer.jsonl` × the same price table, retried attempts included) in the round's row and in the total. Display only, never recorded.
 
 ## 10. Events and the summary feed
 
@@ -519,7 +519,7 @@ You decided: fix 1. Ending review session.
 
   Below the cards are an optional overall comment and **Submit**, enabled once every card has a choice. Submit writes `decisions.json` atomically (temp file + rename) and appends `decisions_submitted`.
 
-**Live updates:** a `FileSystemWatcher` on the runs dir, plus a 1 s poll as a fallback (watchers drop events). Watcher callbacks marshal onto the UI thread with `Dispatcher.UIThread.Post`. The GUI only reads, except for `decisions.json`, `user-answers.jsonl`, the cancel action and Settings (config.json).
+**Live updates:** a `FileSystemWatcher` on the runs dir, plus a 1 s poll as a fallback (watchers drop events). Watcher events are gathered into one refresh per 200 ms, posted to the UI thread below input priority, and `reviewer.jsonl` is read incrementally (`LogTail`): a streaming reviewer writes tens of lines a second to a multi-MB log, and refreshing in full on each froze the window. The GUI only reads, except for `decisions.json`, `user-answers.jsonl`, the cancel action and Settings (config.json).
 
 **MVVM:** CommunityToolkit.Mvvm (`[ObservableProperty]`, `[RelayCommand]`), with view models over the Core `RunState`. No ReactiveUI.
 
