@@ -111,7 +111,7 @@ State is never stored separately: both exes rebuild it by folding `events.jsonl`
   "reviewerInstructions": "",   // e.g. "Prefer lightweight designs."
   "webSearch": { "env": "BRAVE_API_KEY", "pricePerCall": 0.005 },   // Pi reviewers' web_search (§9); this is the default
   "reviewers": {
-    "opus": { "model": "claude-code/opus", "effort": "medium" },
+    "opus": { "model": "claude-code/claude-opus-5-6", "effort": "low" },
     "ds": { "model": "commandcode/deepseek/deepseek-v4.1-flash-fast", "effort": "high" }
   },
   "providers": {   // merged over the built-in ones

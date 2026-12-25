@@ -42,7 +42,7 @@ COMMAND_CODE_API_KEY=...   # the Command Code reviewers (sol, terra, glm, qwen4,
 
 ```jsonc
 "reviewers": {
-  "opus": { "model": "claude-code/opus", "effort": "medium" },     // your Claude Code login, no key
+  "opus": { "model": "claude-code/claude-opus-5-6", "effort": "low" },     // your Claude Code login, no key
   "ds":   { "model": "commandcode/deepseek/deepseek-v4.1-flash-fast", "effort": "high" },
   "glm":  { "model": "openrouter/z-ai/glm-5.3" }
 }

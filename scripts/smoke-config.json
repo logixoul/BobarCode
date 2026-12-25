@@ -20,6 +20,6 @@
     "hy4": { "model": "commandcode/tencent/hy4", "effort": "high" },
     "hy4-flash": { "model": "commandcode/tencent/hy4-flash", "effort": "high" },
     "ds-1017": { "model": "openrouter/deepseek/deepseek-v4.1-flash-1017:nitro", "effort": "high" },
-    "opus": { "model": "claude-code/opus", "effort": "medium" }
+    "opus": { "model": "claude-code/claude-opus-5-6", "effort": "low" }
   }
 }
